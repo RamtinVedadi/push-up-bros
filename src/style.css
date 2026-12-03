@@ -41,3 +41,9 @@
 @media(max-width:720px){.quick-reps{gap:7px;max-width:100%;padding:2px}.quick-rep{min-width:42px;height:38px;padding:0 10px}.year-picker{width:88px}}
 
 .exercise-video{display:block;width:100%;height:auto;aspect-ratio:16/9;max-height:65vh;border:0;border-radius:10px;background:#080916;position:relative;z-index:1}.demo-stage:has(.exercise-video){padding:0 0 30px;height:auto;min-height:0;display:block;overflow:hidden}.demo-stage:has(.exercise-video) .demo-caption{z-index:2;bottom:5px}
+
+
+/* Password recovery form polish */
+.auth-card .link-button{padding:7px 4px;line-height:1.8}
+.auth-card .link-button:hover{color:#fff;text-shadow:0 0 12px rgba(73,246,255,.45)}
+.auth-card input{direction:ltr;text-align:left}

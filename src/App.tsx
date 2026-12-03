@@ -270,8 +270,22 @@ function App() {
       const { error } = await supabase.from('push_subscriptions').upsert({ user_id: current.id, token, updated_at: new Date().toISOString() }, { onConflict: 'token' });
       if (error) throw error;
       setPushEnabled(true); setNotice('اعلان‌های Push-up Bros فعال شد.');
-    } catch (error) {
-      setNotice('فعال‌سازی اعلان ناموفق بود: ' + (error instanceof Error ? error.message : 'خطای ناشناخته'));
+    } catch (error: unknown) {
+      console.error('Push notification activation failed:', error);
+      let detail = '';
+      if (error && typeof error === 'object') {
+        const value = error as { message?: unknown; code?: unknown; details?: unknown; hint?: unknown };
+        detail = [value.message, value.code, value.details, value.hint]
+          .filter(item => item !== undefined && item !== null && String(item).trim() !== '')
+          .map(String)
+          .join(' — ');
+      } else if (error !== undefined && error !== null) {
+        detail = String(error);
+      }
+      if (!detail) {
+        try { detail = JSON.stringify(error); } catch { detail = ''; }
+      }
+      setNotice('فعال‌سازی اعلان ناموفق بود: ' + (detail || 'جزئیات خطا در Console مرورگر ثبت شد.'));
     }
   }
 

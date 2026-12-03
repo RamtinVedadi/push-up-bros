@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import DatePicker from 'react-multi-date-picker';
+import persian from 'react-date-object/calendars/persian';
+import persian_fa from 'react-date-object/locales/persian_fa';
 import { initializeApp, getApps } from 'firebase/app';
 import { getMessaging, getToken, onMessage, isSupported } from 'firebase/messaging';
 import { Activity, Bell, BookOpen, Check, ChevronDown, Dumbbell, Flame, LogOut, Plus, ShieldCheck, Trophy, Users, X, Zap, Download, Smartphone } from 'lucide-react';
@@ -276,7 +279,7 @@ function App() {
           <div className="count-control"><button aria-label="کاهش تعداد" onClick={() => setReps(String(Math.max(1, (Number(latin(reps)) || 1) - 1)))}>−</button><input aria-label="تعداد شنا" inputMode="numeric" value={fa(reps)} onChange={event => setReps(latin(event.target.value).replace(/\D/g, ''))}/><button aria-label="افزایش تعداد" onClick={() => setReps(String(Math.min(5000, (Number(latin(reps)) || 0) + 1)))}>+</button></div>
           <label className="form-label">نوع شنا</label><select className="neon-select" value={exerciseType} onChange={event => setExerciseType(event.target.value)}>{types.map(type => <option key={type.id} value={type.id}>{type.name} · {type.level}</option>)}</select>
           <div className="selected-tip"><b>{selectedType.name}</b><p>{selectedType.cue}</p></div>
-          <label className="form-label">تاریخ تمرین</label><input className="neon-input" type="date" value={entryDate} onChange={event => setEntryDate(event.target.value)}/>
+          <label className="form-label">تاریخ تمرین</label><DatePicker calendar={persian} locale={persian_fa} calendarPosition="bottom-right" format="YYYY/MM/DD" value={new Date(entryDate + 'T12:00:00')} inputClass="neon-input jalali-input" onChange={date => { if (date) { const selected = date.toDate(); setEntryDate(selected.getFullYear() + '-' + String(selected.getMonth() + 1).padStart(2, '0') + '-' + String(selected.getDate()).padStart(2, '0')); } }}/>
           <label className="form-label">یادداشت (اختیاری)</label><input className="neon-input" value={note} onChange={event => setNote(event.target.value)} placeholder="مثلاً بعد از تمرین باشگاه"/>
           <button className="neon-button full save-button" disabled={saving} onClick={saveWorkout}><Check size={18}/>{saving ? 'در حال ثبت…' : 'ثبت تمرین'}</button>
         </div>

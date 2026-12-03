@@ -1,47 +1,65 @@
 # Push-up Bros 💪
 
-A responsive push-up challenge dashboard for friends: monthly leaderboard, daily workout logging, crew management and an SMS control panel.
+A Persian, RTL, mobile-first push-up tracker with a cyberpunk glassmorphism interface, live crew updates, a workout library, monthly leaderboard, PWA installation and Firebase Cloud Messaging notifications.
 
 ## Stack
 - React + TypeScript + Vite
-- GitHub Pages deployment
-- Supabase Auth + Postgres + Row Level Security
-- Supabase Edge Function for server-side SMS sending
+- GitHub Pages
+- Supabase Auth, Postgres, Row Level Security and Realtime
+- Firebase Cloud Messaging (web push)
+- PWA manifest and service workers
 
 ## Local preview
 ```bash
 npm install
 npm run dev
 ```
-Without Supabase environment variables, the app runs in **local demo mode** using browser localStorage and sample crew data. Demo data is not shared between devices or friends.
 
-## Supabase setup (shared accounts and data)
-1. Create a free project at https://supabase.com/.
-2. Open SQL Editor and run `supabase/schema.sql`.
-3. In Authentication > URL Configuration, add your GitHub Pages URL to Site URL and Redirect URLs.
-4. Copy the Project URL and anon/public key into GitHub repository Settings > Secrets and variables > Actions:
-   - `VITE_SUPABASE_URL`
-   - `VITE_SUPABASE_ANON_KEY`
-5. Sign up your account in the app. In Supabase SQL Editor, promote your account:
+Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to connect your Supabase project. Without them, the app opens in a local demo session; demo entries are kept in memory only.
+
+## Supabase setup
+1. Open Supabase SQL Editor and run `supabase/schema.sql`. This is safe to re-run and adds the exercise type column and push subscription table.
+2. In Authentication > URL Configuration, add your GitHub Pages URL to Site URL and Redirect URLs.
+3. Set GitHub Actions secrets `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`.
+4. Sign up the first account and promote it to admin in SQL Editor:
    `update public.profiles set role='admin' where id=(select id from auth.users where email='YOUR_EMAIL');`
-6. Sign out and sign in again. Ask friends to sign up; their profiles are created automatically. Add/verify their Iranian phone numbers in the profiles table (E.164 format, e.g. +989121234567).
+5. Ensure Realtime is enabled for `profiles` and `pushup_entries` (the SQL attempts to add both to `supabase_realtime`).
 
-The anon key is intended for browser use; security comes from RLS. Never put the Supabase service-role key in Vite variables or the repository.
+The browser anon key is public by design; database security is enforced by RLS. Never put the Supabase service-role key in Vite variables or source control.
 
-## GitHub Pages
-1. Repository Settings > Pages > Build and deployment > Source: **GitHub Actions**.
-2. Add the two Actions secrets above.
-3. Push to `main`. The workflow builds and deploys automatically.
+## Remove the old SMS deployment
+Deleting the source file from Git does not automatically remove an Edge Function already deployed in Supabase. After you confirm the push-notification setup, remove the old function with `supabase functions delete send-sms` and delete the unused `SMS_API_TOKEN`, `SMS_LINE` and related SMS secrets from Supabase.
+
+## Firebase push notifications
+1. Create a Firebase project and register a Web App.
+2. Enable Firebase Cloud Messaging. Generate a Web Push certificate key pair (VAPID) in Project Settings > Cloud Messaging.
+3. Add these GitHub Actions repository secrets so they are available during the Vite build:
+   - `VITE_FIREBASE_API_KEY`
+   - `VITE_FIREBASE_AUTH_DOMAIN`
+   - `VITE_FIREBASE_PROJECT_ID`
+   - `VITE_FIREBASE_STORAGE_BUCKET`
+   - `VITE_FIREBASE_MESSAGING_SENDER_ID`
+   - `VITE_FIREBASE_APP_ID`
+   - `VITE_FIREBASE_VAPID_KEY`
+4. Create/download a Firebase service account JSON with Firebase Cloud Messaging permissions. Store its complete JSON as the Supabase Edge Function secret `FIREBASE_SERVICE_ACCOUNT`.
+5. Deploy the notification function:
+   ```bash
+   supabase functions deploy send-push
+   supabase secrets set FIREBASE_SERVICE_ACCOUNT='{"type":"service_account",...}'
+   ```
+   Use the complete service-account JSON in place of the shortened example. Do not commit this JSON or expose it in frontend variables.
+6. Redeploy the GitHub Pages site after setting the GitHub secrets. Each member must open the installed/HTTPS site and tap the bell to grant notification permission and register their device.
+
+Web push requires HTTPS and a supported browser. iOS users should install the site to their Home Screen and open the installed app before enabling notifications. Delivery depends on browser permission, device settings and Firebase configuration.
+
+## PWA
+GitHub Pages serves the manifest and service worker under `/push-up-bros/`. On a supported mobile browser, use the browser's Install or Add to Home Screen command. The first visit requires a network connection; the service worker caches the app shell and visited static assets for subsequent loads. Authentication and shared workout data still require an internet connection.
+
+## GitHub Pages deployment
+1. Repository Settings > Pages > Build and deployment > Source: GitHub Actions.
+2. Add the Supabase and Firebase build secrets listed above.
+3. Push to `main` or run the workflow manually.
 4. Site URL: https://ramtinvedadi.github.io/push-up-bros/
 
-## SMS setup — important
-There is no reliable unlimited free SMS service to Iranian mobile networks that this project can promise. Iranian SMS panel accounts commonly require purchased credit. The SMS Center is a UI/configuration placeholder; it deliberately does not send real SMS from the browser because that would expose your API token.
-
-A promising starter provider is [Free-SMS Iran](https://free-sms.ir/): its website advertises free panel activation and 5,000 toman initial test credit, and publishes a REST API. This is **not unlimited free SMS**; real messages consume credit. Its API docs specify POST https://api.free-sms.ir/v1/send, Authorization: Bearer YOUR_API_KEY, and JSON fields line, to and text. See [API documentation](https://free-sms.ir/webservice-api/). Verify current credit, terms, sender-line eligibility and delivery to your friends before relying on it.
-
-The secure Edge Function at `supabase/functions/send-sms/index.ts` is preconfigured for this provider. Deploy it with:
-```bash
-supabase functions deploy send-sms
-supabase secrets set SMS_API_TOKEN="YOUR_API_KEY" SMS_LINE="YOUR_SENDER_LINE"
-```
-The starter adapter sends the documented Free-SMS format (line, to, text). For another Iranian SMS panel, change the Edge Function request URL, authentication and payload to match that provider's official API. Never put provider credentials into frontend code.
+## Exercise learning library
+The library includes standard, incline, knee, wide, diamond, decline, pike, archer, Spiderman, explosive, staggered-hand and T push-up variations. It includes technique cues and cautions. The current demo panel is a schematic illustration with links to further reading, not a medical assessment or a motion-analysis GIF. Learn the easier variations first and stop if a movement causes sharp or unusual pain.

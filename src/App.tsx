@@ -1,74 +1,328 @@
 import { useEffect, useMemo, useState } from 'react';
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import DatePicker from 'react-multi-date-picker';
 import persian from 'react-date-object/calendars/persian';
 import persian_fa from 'react-date-object/locales/persian_fa';
-import { Activity, Award, Bell, CalendarDays, Check, ChevronDown, Dumbbell, Flame, LogOut, Menu, MessageSquare, Plus, Pencil, Trash2, Save, Ban, Send, Settings, Shield, Trophy, Users, X, Zap } from 'lucide-react';
+import { initializeApp, getApps } from 'firebase/app';
+import { getMessaging, getToken, onMessage, isSupported } from 'firebase/messaging';
+import { Activity, Bell, BookOpen, Check, ChevronDown, Dumbbell, Flame, LogOut, Plus, ShieldCheck, Trophy, Users, X, Zap, Download, Smartphone } from 'lucide-react';
 
-type Member={id:string;name:string;phone:string;role:'admin'|'member'};
-type Entry={id:string;user_id:string;date:string;reps:number;sets:number;note:string};
-const supabaseUrl=import.meta.env.VITE_SUPABASE_URL as string|undefined;
-const supabaseKey=import.meta.env.VITE_SUPABASE_ANON_KEY as string|undefined;
-const supabase:SupabaseClient|null=supabaseUrl&&supabaseKey?createClient(supabaseUrl,supabaseKey):null;
-const emptyMember:Member={id:'guest',name:'Bro',phone:'',role:'member'};
-const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-const initialEntries:Entry[]=[];
-const read=<T,>(key:string,fallback:T):T=>{try{return JSON.parse(localStorage.getItem(key)||'null')??fallback}catch{return fallback}};
-function faDigits(value:string|number){return String(value).replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[Number(d)])}
-function latinDigits(value:string){return value.replace(/[۰-۹٠-٩]/g,d=>String(d>='۰'&&d<='۹'?'۰۱۲۳۴۵۶۷۸۹'.indexOf(d):'٠١٢٣٤٥٦٧٨٩'.indexOf(d)))}
-function normalizeIranPhone(v:string){let n=latinDigits(v).replace(/\D/g,'');if(n.startsWith('0098'))n=n.slice(4);else if(n.startsWith('98'))n=n.slice(2);if(n.startsWith('0'))n=n.slice(1);return /^9\d{9}$/.test(n)?'+98'+n:null}
-function App(){
- const [members,setMembers]=useState<Member[]>(()=>read<Member[]>('pubros-members',[]).filter(m=>!m.id.startsWith('demo-')));
- const [entries,setEntries]=useState<Entry[]>(()=>read<Entry[]>('pubros-entries',initialEntries).filter(e=>!e.user_id.startsWith('demo-')));
- const [current,setCurrent]=useState<Member>(()=>read<Member>('pubros-current',emptyMember).id.startsWith('demo-')?emptyMember:read('pubros-current',emptyMember));
- const [tab,setTab]=useState('Overview');const [month,setMonth]=useState(today().slice(0,7));
- const [reps,setReps]=useState('30');const [sets,setSets]=useState('3');const [entryDate,setEntryDate]=useState(today());const [note,setNote]=useState('');
- const [newName,setNewName]=useState('');const [newPhone,setNewPhone]=useState('');
- const [editingMemberId,setEditingMemberId]=useState<string|null>(null);const [editingName,setEditingName]=useState('');const [editingPhone,setEditingPhone]=useState('');
- const [smsText,setSmsText]=useState('سلام بچه‌ها! 💪 تا ۱۵ دقیقه دیگه همدیگه رو می‌بینیم. مأموریت امروز: ۳۰ شنا (۳ ست ۱۰تایی). دیر نکنید!');
- const [smsUrl,setSmsUrl]=useState('');const [smsToken,setSmsToken]=useState('');const [smsMethod,setSmsMethod]=useState('POST');const [smsToField,setSmsToField]=useState('to');const [smsMessageField,setSmsMessageField]=useState('message');const [smsTokenHeader,setSmsTokenHeader]=useState('Authorization');const [smsBusy,setSmsBusy]=useState(false);const [notice,setNotice]=useState('');const [authEmail,setAuthEmail]=useState('');const [authPassword,setAuthPassword]=useState('');const [authName,setAuthName]=useState('');const [authPhone,setAuthPhone]=useState('');const [authMode,setAuthMode]=useState<'signin'|'signup'>('signin');const [sessionReady,setSessionReady]=useState(!supabase);const [showMobile,setShowMobile]=useState(false);
- const isAdmin=current.role==='admin';
- useEffect(()=>{localStorage.setItem('pubros-members',JSON.stringify(members))},[members]);
- useEffect(()=>{localStorage.setItem('pubros-entries',JSON.stringify(entries))},[entries]);
- useEffect(()=>{localStorage.setItem('pubros-current',JSON.stringify(current))},[current]);
- useEffect(()=>{if(!supabase){setSessionReady(true);return}supabase.auth.getSession().then(async({data})=>{if(data.session){const u=data.session.user;const profile=await supabase!.from('profiles').select('*').eq('id',u.id).eq('is_active',true).single();if(profile.data){const m:Member={id:u.id,name:profile.data.display_name,phone:profile.data.phone||'',role:profile.data.role};setMembers(old=>[...old.filter(x=>x.id!==m.id),m]);setCurrent(m)}else{await supabase!.auth.signOut();setCurrent(emptyMember);setNotice('This account is not active in the crew. Contact the admin.')}}setSessionReady(true)});const {data}=supabase.auth.onAuthStateChange(async(_e,s)=>{if(s?.user){const {data:p}=await supabase!.from('profiles').select('*').eq('id',s.user.id).eq('is_active',true).single();if(p){const m:Member={id:s.user.id,name:p.display_name,phone:p.phone||'',role:p.role};setCurrent(m);setMembers(old=>[...old.filter(x=>x.id!==m.id),m])}else{await supabase!.auth.signOut();setCurrent(emptyMember);setNotice('This account is not active in the crew. Contact the admin.')}}});return()=>data.subscription.unsubscribe()},[]);
- useEffect(()=>{if(supabase&&sessionReady){supabase.from('profiles').select('*').eq('is_active',true).then(({data})=>{if(data?.length)setMembers(data.map((p:any)=>({id:p.id,name:p.display_name,phone:p.phone||'',role:p.role}))) });supabase.from('pushup_entries').select('*').then(({data})=>{if(data)setEntries(data.map((e:any)=>({id:e.id,user_id:e.user_id,date:e.entry_date,reps:e.reps,sets:e.sets,note:e.note||''})))})}},[sessionReady]);
- const monthly=useMemo(()=>entries.filter(e=>e.date.startsWith(month)),[entries,month]);
- const leaderboard=useMemo(()=>members.map(m=>({...m,total:monthly.filter(e=>e.user_id===m.id).reduce((s,e)=>s+e.reps,0),days:new Set(monthly.filter(e=>e.user_id===m.id).map(e=>e.date)).size})).sort((a,b)=>b.total-a.total),[members,monthly]);
- const myTotal=monthly.filter(e=>e.user_id===current.id).reduce((s,e)=>s+e.reps,0);
- const todayTotal=entries.filter(e=>e.user_id===current.id&&e.date===today()).reduce((s,e)=>s+e.reps,0);
- const allTotal=entries.filter(e=>e.user_id===current.id).reduce((s,e)=>s+e.reps,0);
- const activity=[...entries].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,7);
- async function auth(action:'signin'|'signup'){if(!supabase){setNotice('برای فعال‌سازی حساب‌های واقعی، Supabase را متصل کنید.');return}if(action==='signup'){const phone=normalizeIranPhone(authPhone);if(!authName.trim()){setNotice('نام خود را وارد کنید.');return}if(!phone){setNotice('شماره موبایل باید ۱۱ رقم و با ۰۹ شروع شود؛ مثال: ۰۹۱۲۳۴۵۶۷۸۹. یا ۱۰ رقم بدون صفر اول وارد کنید.');return}const {data:existing}=await supabase.from('profiles').select('id').eq('phone',phone).maybeSingle();if(existing){setNotice('این شماره موبایل قبلاً ثبت شده است.');return}const r=await supabase.auth.signUp({email:authEmail,password:authPassword,options:{data:{display_name:authName.trim(),phone}}});setNotice(r.error?.message||'حساب ساخته شد. در صورت فعال بودن تأیید ایمیل، ایمیل خود را بررسی کنید.')}else{const r=await supabase.auth.signInWithPassword({email:authEmail,password:authPassword});setNotice(r.error?.message||'با موفقیت وارد شدید.')}}
- async function saveEntry(){const count=Number(reps),setCount=Number(sets);if(!count||count<1||count>5000||!setCount||setCount>100){setNotice('تعداد شنا و ست معتبر وارد کنید.');return}const e:Entry={id:crypto.randomUUID(),user_id:current.id,date:entryDate,reps:count,sets:setCount,note};if(supabase){const {data,error}=await supabase.from('pushup_entries').insert({user_id:current.id,entry_date:entryDate,reps:count,sets:setCount,note}).select().single();if(error){setNotice(error.message);return}e.id=data.id}setEntries(old=>[e,...old]);setNote('');setNotice('تمرین ثبت شد. خسته نباشید! 💪')}
- function addMember(){const phone=normalizeIranPhone(newPhone);if(!newName.trim()||!phone){setNotice('نام و شماره موبایل معتبر وارد کنید.');return}if(members.some(m=>m.phone===phone)){setNotice('این شماره موبایل قبلاً در گروه ثبت شده است.');return}setMembers(old=>[...old,{id:crypto.randomUUID(),name:newName.trim(),phone,role:'member'}]);setNewName('');setNewPhone('');setNotice('عضو به نسخه آزمایشی این مرورگر اضافه شد. برای حساب واقعی، از طریق Supabase Auth دعوتش کنید.')}
- async function sendSms(){if(!supabase){setNotice('برای ارسال پیامک واقعی، Supabase را متصل و تابع send-sms را منتشر کنید.');return}setSmsBusy(true);try{const phones=members.map(m=>m.phone).filter(Boolean);const {data,error}=await supabase.functions.invoke('send-sms',{body:{phones,message:smsText}});if(error)throw error;setNotice('درخواست ارسال پیامک برای '+(data?.recipients??phones.length)+' گیرنده پذیرفته شد. وضعیت تحویل را از پنل ارائه‌دهنده پیامک بررسی کنید.')}catch(e){setNotice('ارسال پیامک ناموفق بود: '+(e instanceof Error?e.message:'انتشار Edge Function و کلیدهای محرمانه سرویس‌دهنده را بررسی کنید.'))}finally{setSmsBusy(false)}}
- function startEditMember(member:Member){setEditingMemberId(member.id);setEditingName(member.name);setEditingPhone(member.phone)}
- async function saveMemberChanges(memberId:string){const name=editingName.trim();const phone=normalizeIranPhone(editingPhone);if(!name){setNotice('وارد کردن نام عضو الزامی است.');return}if(!phone){setNotice('شماره موبایل معتبر وارد کنید؛ مثال: ‎+989121234567.');return}if(members.some(m=>m.id!==memberId&&m.phone===phone)){setNotice('این شماره موبایل برای عضو دیگری ثبت شده است.');return}if(supabase){const {error}=await supabase.from('profiles').update({display_name:name,phone}).eq('id',memberId);if(error){setNotice(error.message);return}}setMembers(old=>old.map(m=>m.id===memberId?{...m,name,phone}:m));if(current.id===memberId)setCurrent(old=>({...old,name,phone}));setEditingMemberId(null);setNotice('اطلاعات عضو به‌روزرسانی شد.')}
- async function removeMember(member:Member){if(member.id===current.id){setNotice('امکان حذف حساب خودتان وجود ندارد.');return}if(!window.confirm('حذف '+member.name+' از گروه؟ سابقه تمرین او حفظ می‌شود، اما دیگر در فهرست اعضای فعال نمایش داده نخواهد شد.'))return;if(supabase){const {error}=await supabase.from('profiles').update({is_active:false}).eq('id',member.id);if(error){setNotice(error.message);return}}setMembers(old=>old.filter(m=>m.id!==member.id));if(editingMemberId===member.id)setEditingMemberId(null);setNotice(member.name+' از گروه حذف شد.')}
+type Role = 'admin' | 'member';
+type Member = { id: string; name: string; phone: string; role: Role };
+type Entry = { id: string; user_id: string; date: string; reps: number; sets: number; note: string; exercise_type: string };
+type PushType = { id: string; name: string; level: string; description: string; muscles: string; cue: string; warning: string; demo: string };
 
- function signOut(){if(supabase)supabase.auth.signOut();setCurrent(members[0]||emptyMember);setNotice('از حساب خارج شدید.')}
- if(!sessionReady)return <div className="loading">در حال بارگذاری گروه…</div>;
-  if(supabase && current.id==='guest') return <div className="auth-screen"><div className="auth-card"><div className="brand-mark"><Dumbbell size={22}/></div><div className="eyebrow">گروه شما منتظر شماست</div><h1>Welcome to <em>Push-up Bros</em></h1><p>{authMode==='signup'?'حساب خود را بسازید و شماره موبایل‌تان را وارد کنید.':'به حساب Push-up Bros خود وارد شوید.'}</p>{authMode==='signup'&&<><label className="field-label">نام شما<input value={authName} onChange={e=>setAuthName(e.target.value)} placeholder="نام شما"/></label><label className="field-label">شماره موبایل<div className="phone-entry"><span>+98</span><input type="tel" inputMode="tel" value={authPhone} onChange={e=>setAuthPhone(e.target.value.replace(/[^0-9۰-۹٠-٩+]/g,''))} placeholder="۰۹۱۲۹۶۷۹۱۷۰"/></div><small className="phone-help">۱۱ رقم با صفر اول (۰۹۱۲…) یا ۱۰ رقم بدون صفر اول (۹۱۲…) وارد کنید. پیش‌شماره ‎+98 به‌صورت خودکار اضافه می‌شود.</small></label></>}<label className="field-label">ایمیل<input type="email" value={authEmail} onChange={e=>setAuthEmail(e.target.value)} placeholder="you@example.com"/></label><label className="field-label">رمز عبور<input type="password" value={authPassword} onChange={e=>setAuthPassword(e.target.value)} placeholder="حداقل ۶ کاراکتر"/></label><button className="primary-btn full-btn" onClick={()=>auth(authMode)}>{authMode==='signup'?'ایجاد حساب':'ورود'}</button><button className="secondary-btn auth-signup" onClick={()=>setAuthMode(authMode==='signup'?'signin':'signup')}>{authMode==='signup'?'قبلاً حساب ساخته‌اید؟ وارد شوید':'تازه‌وارد هستید؟ حساب بسازید'}</button>{notice&&<p className="hint auth-error" role="alert">{notice}</p>}</div></div>;
- const nav=[['Overview',Activity],['Leaderboard',Trophy],['My Progress',Dumbbell],['Members',Users],...(isAdmin?[['SMS Center',MessageSquare],['Settings',Settings]] as any:[])];
- return <div className="app-shell"><aside className={showMobile?'sidebar mobile-open':'sidebar'}><div className="brand"><div className="brand-mark"><Dumbbell size={22}/></div><div><b>PUSH-UP BROS</b><small>STRONGER TOGETHER</small></div><button className="mobile-close" onClick={()=>setShowMobile(false)}><X/></button></div><div className="team-label">فضای کار شما</div><nav>{nav.map(([label,Icon]:any)=><button key={label} className={tab===label?'nav-item active':'nav-item'} onClick={()=>{setTab(label);setShowMobile(false)}}><Icon size={18}/>{tabTitle(label)}{label==='Leaderboard'&&<span className="nav-dot"/>}</button>)}</nav><div className="sidebar-bottom"><div className="challenge-card"><div className="challenge-icon"><Flame size={18}/></div><b>روند تمرین را ادامه بده</b><p>حرکت‌های کوچک، پیشرفت بزرگ؛ کنار دوستانت پای کار باش.</p><div className="progress-track"><span style={{width:Math.min(todayTotal/30*100,100)+'%'}}/></div><small>{faDigits(todayTotal)} / ۳۰ امروز</small></div><button className="profile-mini" onClick={()=>setTab('My Progress')}><div className="avatar">{current.name.slice(0,1).toUpperCase()}</div><div className="profile-copy"><b>{current.name}</b><small>{isAdmin?'ADMIN':'MEMBER'}</small></div><ChevronDown size={16}/></button></div></aside>
- <main className="main"><header className="topbar"><button className="mobile-menu" onClick={()=>setShowMobile(true)}><Menu/></button><div className="breadcrumb">Workspace <span>/</span> <b>{tabTitle(tab)}</b></div><div className="top-actions"><span className="live-pill"><i/> CREW ACTIVE</span><button className="icon-btn" title="اعلان‌ها"><Bell size={18}/></button><div className="avatar small">{current.name.slice(0,1).toUpperCase()}</div></div></header>
- <div className="content"><div className="welcome-row"><div><div className="eyebrow"><Zap size={14}/> THE ONLY REP THAT MATTERS IS THE NEXT ONE</div><h1>{tab==='Overview'?<>بزن بریم، <em>{current.name}.</em></>:tabTitle(tab)}</h1><p>{tab==='Overview'?'Your crew. Your challenge. One rep at a time.':tab==='Leaderboard'?'The monthly race is on. Every rep counts.':tab==='My Progress'?'Consistency beats intensity. Track every rep.':tab==='Members'?'Manage the people in your push-up crew.':tab==='SMS Center'?'Rally the crew and get everyone moving.':'Tune your Push-up Bros workspace.'}</p></div><div className="date-chip"><CalendarDays size={16}/>{new Date().toLocaleDateString('fa-IR',{weekday:'short',month:'short',day:'numeric'})}</div></div>
- {tab==='Overview'&&<><section className="stats-grid"><Stat icon={<Dumbbell/>} label="YOUR REPS THIS MONTH" value={faDigits(myTotal.toLocaleString())} sub="Keep stacking them" tone="green"/><Stat icon={<Flame/>} label="REPS TODAY" value={faDigits(todayTotal.toLocaleString())} sub={todayTotal>=30?'Daily target crushed!':'30 rep daily target'} tone="orange"/><Stat icon={<Trophy/>} label="YOUR ALL-TIME REPS" value={faDigits(allTotal.toLocaleString())} sub="Every rep adds up" tone="purple"/><Stat icon={<Users/>} label="CREW MEMBERS" value={faDigits(members.length.toString().padStart(2,'0'))} sub="Bros in the challenge" tone="blue"/></section>
- <div className="dashboard-grid"><section className="panel leaderboard-panel"><div className="panel-head"><div><div className="eyebrow">رقابت ماهانه</div><h2><Trophy size={20}/> Top Bros</h2></div><button className="text-btn" onClick={()=>setTab('Leaderboard')}>Full leaderboard <span>↗</span></button></div><div className="leader-list">{leaderboard.slice(0,5).map((m,i)=><div className={'leader-row '+(m.id===current.id?'is-you':'')} key={m.id}><div className={'rank '+(i===0?'gold':i===1?'silver':i===2?'bronze':'')}>{faDigits(String(i+1).padStart(2,'0'))}</div><div className="avatar">{m.name.slice(0,1).toUpperCase()}</div><div className="leader-name"><b>{m.name} {m.id===current.id&&<span>شما</span>}</b><small>{faDigits(m.days)} روز فعال</small></div><div className="leader-score"><b>{faDigits(m.total.toLocaleString())}</b><small>شنا</small></div><div className="leader-bar"><i style={{width:(leaderboard[0]?.total?m.total/leaderboard[0].total*100:0)+'%'}}/></div></div>)}</div><div className="panel-foot">MONTHLY TOTALS · {new Date(month+'-02').toLocaleDateString('fa-IR',{month:'long',year:'numeric'}).toUpperCase()}</div></section>
- <section className="panel log-panel"><div className="panel-head"><div><div className="eyebrow">وقت تمرین است</div><h2><Plus size={20}/> Log your reps</h2></div><span className="today-tag">امروز</span></div><div className="form-grid"><label>تعداد شنا<input type="text" inputMode="numeric" value={faDigits(reps)} onChange={e=>setReps(latinDigits(e.target.value))}/></label><label>تعداد ست<input type="text" inputMode="numeric" value={faDigits(sets)} onChange={e=>setSets(latinDigits(e.target.value))}/></label><label className="full">تاریخ تمرین<DatePicker calendar={persian} locale={persian_fa} calendarPosition="bottom-right" format="YYYY/MM/DD" value={new Date(entryDate+'T12:00:00')} inputClass="jalali-date-input" onChange={date=>{if(date){const d=date.toDate();setEntryDate(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'))}}}/></label><label className="full">یادداشت <input value={note} onChange={e=>setNote(e.target.value)} placeholder="e.g. 3 sets after gym"/></label></div><div className="rep-preview"><div><small>مجموع این جلسه</small><b>{faDigits((Number(reps)||0).toLocaleString())} <span>شنا</span></b></div><div className="set-preview">{faDigits(sets||0)} ست <span>×</span> {faDigits(Number(reps)&&Number(sets)?Math.round(Number(reps)/Number(sets)):0)} میانگین</div></div><button className="primary-btn full-btn" onClick={saveEntry}><Check size={17}/> Save workout</button></section></div>
- <section className="panel activity-panel"><div className="panel-head"><div><div className="eyebrow">گروه در حال پیشرفت است</div><h2><Activity size={20}/> Recent activity</h2></div><button className="text-btn" onClick={()=>setTab('My Progress')}>مشاهده سوابق من ↗</button></div><ActivityList rows={activity} members={members}/></section></>}
- {tab==='Leaderboard'&&<section className="panel"><div className="panel-head"><div><div className="eyebrow">قهرمانان ماه</div><h2><Trophy size={20}/> Leaderboard</h2></div><input className="month-input" type="month" value={month} onChange={e=>setMonth(e.target.value)}/></div><div className="podium">{leaderboard.slice(0,3).map((m,i)=><div className={'podium-person p'+i} key={m.id}><div className="podium-crown">{i===0?'👑':i===1?'🥈':'🥉'}</div><div className="avatar big">{m.name[0]}</div><b>{m.name}</b><strong>{faDigits(m.total.toLocaleString())}</strong><small>شنا</small><div className="podium-block">{faDigits(i+1)}</div></div>)}</div><div className="leader-list">{leaderboard.map((m,i)=><div className="leader-row" key={m.id}><div className="rank">{faDigits(i+1)}</div><div className="avatar">{m.name[0]}</div><div className="leader-name"><b>{m.name}</b><small>{faDigits(m.days)} روز فعال</small></div><div className="leader-score"><b>{faDigits(m.total.toLocaleString())}</b><small>شنا</small></div></div>)}</div></section>}
- {tab==='My Progress'&&<><section className="stats-grid"><Stat icon={<Dumbbell/>} label="THIS MONTH" value={faDigits(myTotal.toLocaleString())} sub="Monthly repetitions" tone="green"/><Stat icon={<Flame/>} label="TODAY" value={faDigits(todayTotal.toLocaleString())} sub="Today's repetitions" tone="orange"/><Stat icon={<Award/>} label="ALL TIME" value={faDigits(allTotal.toLocaleString())} sub="Lifetime repetitions" tone="purple"/><Stat icon={<CalendarDays/>} label="ACTIVE DAYS" value={faDigits(new Set(entries.filter(e=>e.user_id===current.id).map(e=>e.date)).size.toString())} sub="Days with a workout" tone="blue"/></section><section className="panel"><div className="panel-head"><div><div className="eyebrow">سوابق تمرین شما</div><h2>هر حرکت مهم است</h2></div></div><ActivityList rows={entries.filter(e=>e.user_id===current.id).sort((a,b)=>b.date.localeCompare(a.date))} members={members}/></section></>}
- {tab==='Members'&&<section className="panel"><div className="panel-head"><div><div className="eyebrow">اعضای گروه</div><h2><Users size={20}/> Crew members</h2></div><span className="role-pill">{faDigits(members.length)} فعال</span></div>{isAdmin&&!supabase&&<div className="member-add"><input placeholder="Friend's name" value={newName} onChange={e=>setNewName(e.target.value)}/><input placeholder="Iranian mobile · 0912..." value={newPhone} onChange={e=>setNewPhone(e.target.value)}/><button className="primary-btn" onClick={addMember}><Plus size={16}/> Add member</button></div>}<div className="member-list">{members.map(m=><div className="member-row" key={m.id}><div className="avatar">{m.name[0]}</div><div className="member-main">{editingMemberId===m.id?<div className="member-edit-fields"><input aria-label="Member name" value={editingName} onChange={e=>setEditingName(e.target.value)} placeholder="Member name"/><input aria-label="Member phone" value={editingPhone} onChange={e=>setEditingPhone(e.target.value)} placeholder="+989121234567"/></div>:<div className="leader-name"><b>{m.name}</b><small>{m.phone?faDigits(m.phone):'Phone not set'}</small></div>}</div><span className="role-pill">{m.role}</span><div className="leader-score"><b>{faDigits(entries.filter(e=>e.user_id===m.id&&e.date.startsWith(month)).reduce((s,e)=>s+e.reps,0).toLocaleString())}</b><small>این ماه</small></div>{isAdmin&&<div className="member-actions">{editingMemberId===m.id?<><button className="member-action save" title="Save changes" onClick={()=>saveMemberChanges(m.id)}><Save size={15}/></button><button className="member-action" title="Cancel editing" onClick={()=>setEditingMemberId(null)}><X size={15}/></button></>:<><button className="member-action" title="Edit member" onClick={()=>startEditMember(m)}><Pencil size={15}/></button>{m.id!==current.id&&<button className="member-action remove" title="Remove member" onClick={()=>removeMember(m)}><Trash2 size={15}/></button>}</>}</div>}</div>)}</div><p className="hint">{supabase?'Admins can edit names and phone numbers or remove members from the active crew. Removal preserves their workout history.':'Demo mode stores this crew in this browser only. Changes are local to this browser.'}</p></section>}
- {tab==='SMS Center'&&<div className="dashboard-grid"><section className="panel"><div className="panel-head"><div><div className="eyebrow">همراه کردن گروه</div><h2><MessageSquare size={20}/> Compose SMS</h2></div></div><label className="field-label">متن پیام<textarea rows={6} value={smsText} onChange={e=>setSmsText(e.target.value)}/></label><div className="sms-count">{faDigits(smsText.length)} نویسه · Persian/emoji messages use Unicode encoding</div><div className="recipient-box"><b>گیرندگان ({faDigits(members.filter(m=>m.phone).length)})</b>{members.filter(m=>m.phone).map(m=><span key={m.id}><Check size={13}/> {m.name} · {m.phone}</span>)}</div><button className="primary-btn full-btn" disabled={smsBusy} onClick={sendSms}><Send size={16}/>{smsBusy?'Sending…':'Send to all members'}</button><p className="hint">ارسال پیامک واقعی نیازمند انتشار Supabase Edge Function و تنظیم اطلاعات سرویس‌دهنده به‌صورت secret در سمت سرور است.</p></section><section className="panel"><div className="panel-head"><div><div className="eyebrow">اتصال سرویس‌دهنده</div><h2><Shield size={20}/> SMS panel settings</h2></div></div><div className="security-note"><Shield size={17}/><span><b>تنظیم امن اطلاعات سرویس‌دهنده</b> مقادیر SMS_API_TOKEN و SMS_LINE را به‌عنوان secret در Supabase Edge Function تنظیم کنید. مقدار پیش‌فرض SMS_API_URL سرویس Free-SMS Iran است و SMS_TOKEN_HEADER اختیاری است. توکن‌ها را در این داشبورد وارد نکنید.</span></div><div className="settings-line"><div><b>نشانی API</b><small>SMS_API_URL را در secrets تابع Supabase تنظیم کنید</small></div></div><div className="settings-line"><div><b>توکن API</b><small>SMS_API_TOKEN را فقط به‌عنوان secret سمت سرور تنظیم کنید، نه در مرورگر</small></div></div><div className="settings-line"><div><b>شماره فرستنده</b><small>شماره فعال ارسال را در SMS_LINE تنظیم کنید</small></div></div><div className="settings-line"><div><b>هدر احراز هویت</b><small>تنظیم SMS_TOKEN_HEADER اختیاری است؛ مقدار پیش‌فرض Authorization است</small></div></div><div className="security-note"><Shield size={17}/><span><b>اتصال به سرویس‌دهنده</b> تابع فعلی داده را با فیلدهای “to” و “message” به‌صورت JSON ارسال می‌کند. پیش از استفاده، آن را مطابق مستندات API سرویس پیامک ایرانی خود تنظیم کنید.</span></div></section></div>}
- {tab==='Settings'&&<section className="panel"><div className="panel-head"><div><div className="eyebrow">تنظیمات فضای کار</div><h2><Settings size={20}/> Settings</h2></div></div><div className="settings-line"><div><b>حساب کاربری</b><small>{supabase?'Supabase authentication connected':'Local demo mode'}</small></div><span className="role-pill">{supabase?'CONNECTED':'DEMO'}</span></div><div className="settings-line"><div><b>منطقه زمانی</b><small>Asia/Tehran · محاسبات ماهانه بر اساس تاریخ YYYY-MM</small></div></div><div className="settings-line"><div><b>محل ذخیره‌سازی اطلاعات</b><small>{supabase?'Supabase database':'This browser local storage'}</small></div></div><button className="secondary-btn" onClick={signOut}><LogOut size={16}/> Sign out</button></section>}
- <footer>BUILT FOR THE BROS <span>·</span> ONE MORE REP. EVERY DAY. <span className="footer-right">PUSH-UP BROS © {faDigits(new Date().getFullYear())}</span></footer></div></main>
- {notice&&<div className="toast" role="status">{notice}<button onClick={()=>setNotice('')}><X size={15}/></button></div>}
- {supabase&&!current.id.startsWith('demo-')?null:null}
- </div>
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+const supabase: SupabaseClient | null = supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey) : null;
+const firebaseConfig = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY as string | undefined,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN as string | undefined,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID as string | undefined,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET as string | undefined,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID as string | undefined,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID as string | undefined
+};
+const vapidKey = import.meta.env.VITE_FIREBASE_VAPID_KEY as string | undefined;
+const firebaseReady = Object.values(firebaseConfig).every(Boolean) && Boolean(vapidKey);
+const firebaseApp = firebaseReady ? (getApps()[0] || initializeApp(firebaseConfig as Parameters<typeof initializeApp>[0])) : null;
+
+const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const fa = (value: string | number) => String(value).replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
+const latin = (value: string) => value.replace(/[۰-۹٠-٩]/g, d => String(d >= '۰' && d <= '۹' ? '۰۱۲۳۴۵۶۷۸۹'.indexOf(d) : '٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+const normalizePhone = (value: string) => {
+  let phone = latin(value).replace(/\D/g, '');
+  if (phone.startsWith('0098')) phone = phone.slice(4);
+  else if (phone.startsWith('98')) phone = phone.slice(2);
+  if (phone.startsWith('0')) phone = phone.slice(1);
+  return /^9\d{9}$/.test(phone) ? '+98' + phone : null;
+};
+const types: PushType[] = [
+  { id: 'standard', name: 'شنا معمولی', level: 'متوسط', description: 'حرکت پایه با دست‌ها کمی بازتر از عرض شانه و بدن در یک خط مستقیم', muscles: 'سینه، پشت بازو و سرشانه', cue: 'شکم و باسن را منقبض نگه دار؛ آرنج‌ها حدود ۳۰ تا ۴۵ درجه از بدن فاصله داشته باشند', warning: 'کمر را گود نکن و سر را جلو نده', demo: 'https://www.ffocus.me/exercise/push-up' },
+  { id: 'incline', name: 'شنا شیب‌دار', level: 'مبتدی', description: 'دست‌ها روی سطح محکم و بلندتر از زمین قرار می‌گیرند تا فشار کمتر شود', muscles: 'سینه و پشت بازو', cue: 'از دیوار، میز یا نیمکت ثابت استفاده کن و بدن را صاف نگه دار', warning: 'از صندلی سبک یا سطح لغزنده استفاده نکن', demo: 'https://www.ffocus.me/exercise/incline-push-up' },
+  { id: 'knee', name: 'شنا روی زانو', level: 'مبتدی', description: 'نسخه ساده‌تر شنا که زانوها روی زمین قرار می‌گیرند', muscles: 'سینه، پشت بازو و سرشانه', cue: 'از زانو تا سر یک خط مستقیم بساز و لگن را عقب نده', warning: 'اگر در مچ یا زانو درد داری، سطح نرم و مناسب انتخاب کن', demo: 'https://www.ffocus.me/exercise/push-up-wall' },
+  { id: 'wide', name: 'شنا دست باز', level: 'متوسط', description: 'دست‌ها کمی بیشتر از حالت معمول باز هستند', muscles: 'سینه و سرشانه جلویی', cue: 'دامنه حرکت را کنترل کن و شانه‌ها را از گوش دور نگه دار', warning: 'دست‌ها را بیش از حد باز نکن؛ ممکن است به شانه فشار بیاید', demo: 'https://www.ffocus.me/exercise/wide-hand-push-up' },
+  { id: 'diamond', name: 'شنا الماسی', level: 'پیشرفته', description: 'شست و انگشت اشاره دو دست نزدیک هم و زیر مرکز سینه قرار می‌گیرند', muscles: 'پشت بازو و سینه', cue: 'آرنج‌ها را کنترل کن و فقط تا جایی پایین برو که مچ راحت است', warning: 'اگر مچ یا آرنج درد گرفت، دست‌ها را کمی بازتر بگذار', demo: 'https://www.ffocus.me/exercise/close-grip-push-up' },
+  { id: 'decline', name: 'شنا پا بالا', level: 'پیشرفته', description: 'پاها روی سطح ثابت قرار می‌گیرند و دست‌ها روی زمین هستند', muscles: 'بالاسینه و سرشانه', cue: 'ارتفاع کم را انتخاب کن و شکم را منقبض نگه دار', warning: 'با ارتفاع زیاد شروع نکن؛ فشار روی شانه بیشتر می‌شود', demo: 'https://www.ffocus.me/exercise/decline-push-up' },
+  { id: 'pike', name: 'شنا پایک', level: 'پیشرفته', description: 'لگن بالا قرار می‌گیرد و بدن شکل V وارونه می‌سازد', muscles: 'سرشانه و پشت بازو', cue: 'سر را کنترل‌شده بین دست‌ها پایین ببر', warning: 'در صورت ناراحتی شانه دامنه را کم کن یا نسخه ساده‌تر انجام بده', demo: 'https://www.ffocus.me/exercise/exercise-ball-pike-push-up' },
+  { id: 'archer', name: 'شنا کماندار', level: 'حرفه‌ای', description: 'در پایین رفتن، وزن بیشتر روی یک دست می‌افتد و دست دیگر باز می‌شود', muscles: 'سینه، پشت بازو و میان‌تنه', cue: 'ابتدا با دامنه کوتاه و جابه‌جایی آرام وزن تمرین کن', warning: 'تا وقتی شنا معمولی را با کنترل انجام نمی‌دهی سراغش نرو', demo: 'https://www.ffocus.me/exercise/archer-push-up' },
+  { id: 'spiderman', name: 'شنا اسپایدرمن', level: 'پیشرفته', description: 'هنگام پایین رفتن، زانوی همان سمت به آرنج نزدیک می‌شود', muscles: 'سینه، میان‌تنه و مورب شکمی', cue: 'لگن را نچرخان و هر دو سمت را به یک اندازه تمرین بده', warning: 'حرکت را آهسته شروع کن تا تعادل حفظ شود', demo: 'https://www.ffocus.me/exercise/spider-crawl-push-up' },
+  { id: 'clap', name: 'شنا انفجاری', level: 'حرفه‌ای', description: 'با فشار سریع از زمین جدا می‌شوی؛ نوع دست‌زدنی فقط برای افراد آماده است', muscles: 'سینه، پشت بازو و توان انفجاری', cue: 'فرود را نرم و با آرنج کمی خم‌شده کنترل کن', warning: 'ریسک بالاتری دارد؛ در خستگی یا بدون تسلط بر شنا معمولی انجام نده', demo: 'https://www.ffocus.me/exercise/clap-push-up' },
+  { id: 'staggered', name: 'شنا دست نامتقارن', level: 'متوسط', description: 'یک دست کمی جلوتر از دست دیگر قرار می‌گیرد و در ست بعد جای دست‌ها عوض می‌شود', muscles: 'سینه و میان‌تنه', cue: 'تعداد تکرار دو سمت را برابر نگه دار', warning: 'اختلاف جای دست‌ها را کم نگه دار', demo: 'https://www.ffocus.me/workouts/chest/bodyweight' },
+  { id: 't-pushup', name: 'شنا چرخشی T', level: 'پیشرفته', description: 'پس از بالا آمدن، بدن به پهلو می‌چرخد و دست به سمت بالا باز می‌شود', muscles: 'سینه، سرشانه و عضلات مورب شکم', cue: 'چرخش را از میان‌تنه انجام بده و حرکت را کنترل کن', warning: 'اگر تعادل یا شانه آماده نیست، ابتدا حرکت پلانک پهلو را تمرین کن', demo: 'https://www.puregym.com/exercises/chest/press-up/' }
+];
+
+function App() {
+  const [current, setCurrent] = useState<Member | null>(() => supabase ? null : { id: 'local-user', name: 'دوست', phone: '', role: 'admin' });
+  const [members, setMembers] = useState<Member[]>([]);
+  const [entries, setEntries] = useState<Entry[]>([]);
+  const [ready, setReady] = useState(!supabase);
+  const [tab, setTab] = useState<'log' | 'learn' | 'leaderboard' | 'profile' | 'members'>('log');
+  const [reps, setReps] = useState('۳۰');
+  const [exerciseType, setExerciseType] = useState('standard');
+  const [entryDate, setEntryDate] = useState(today());
+  const [note, setNote] = useState('');
+  const [month, setMonth] = useState(today().slice(0, 7));
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [authName, setAuthName] = useState('');
+  const [authPhone, setAuthPhone] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [notice, setNotice] = useState('');
+  const [selectedLearn, setSelectedLearn] = useState('standard');
+  const [installPrompt, setInstallPrompt] = useState<any>(null);
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [memberEditingId, setMemberEditingId] = useState<string | null>(null);
+  const [memberEditingName, setMemberEditingName] = useState('');
+  const [memberEditingPhone, setMemberEditingPhone] = useState('');
+
+  const isAdmin = current?.role === 'admin';
+  const monthlyEntries = useMemo(() => entries.filter(item => item.date.startsWith(month)), [entries, month]);
+  const leaderboard = useMemo(() => members.map(member => ({
+    ...member,
+    total: monthlyEntries.filter(item => item.user_id === member.id).reduce((sum, item) => sum + item.reps, 0)
+  })).sort((a, b) => b.total - a.total), [members, monthlyEntries]);
+  const myEntries = entries.filter(item => item.user_id === current?.id);
+  const myToday = myEntries.filter(item => item.date === today()).reduce((sum, item) => sum + item.reps, 0);
+  const myMonth = myEntries.filter(item => item.date.startsWith(month)).reduce((sum, item) => sum + item.reps, 0);
+  const selectedType = types.find(item => item.id === exerciseType) || types[0];
+  const learnType = types.find(item => item.id === selectedLearn) || types[0];
+
+  useEffect(() => {
+    const handler = (event: Event) => { event.preventDefault(); setInstallPrompt(event); };
+    window.addEventListener('beforeinstallprompt', handler);
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
+
+  useEffect(() => {
+    if (!supabase) { setReady(true); return; }
+    let alive = true;
+    supabase.auth.getSession().then(async ({ data }) => {
+      if (data.session?.user) await loadCurrentUser(data.session.user.id);
+      if (alive) setReady(true);
+    });
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) void loadCurrentUser(session.user.id);
+      else { setCurrent(null); setMembers([]); setEntries([]); }
+      setReady(true);
+    });
+    return () => { alive = false; data.subscription.unsubscribe(); };
+  }, []);
+
+  async function loadCurrentUser(userId: string) {
+    if (!supabase) return;
+    const { data, error } = await supabase.from('profiles').select('*').eq('id', userId).eq('is_active', true).maybeSingle();
+    if (error || !data) { setCurrent(null); setNotice('حساب شما در گروه فعال نیست. با مدیر گروه تماس بگیرید.'); return; }
+    setCurrent({ id: data.id, name: data.display_name, phone: data.phone || '', role: data.role });
+  }
+
+  useEffect(() => {
+    if (!supabase || !current) return;
+    let active = true;
+    const channel = supabase.channel('pushup-bros-live')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, payload => {
+        if (payload.eventType === 'DELETE') setMembers(old => old.filter(member => member.id !== (payload.old as any).id));
+        else {
+          const row = payload.new as any;
+          if (!row.is_active) setMembers(old => old.filter(member => member.id !== row.id));
+          else setMembers(old => [...old.filter(member => member.id !== row.id), { id: row.id, name: row.display_name, phone: row.phone || '', role: row.role }]);
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'pushup_entries' }, payload => {
+        if (payload.eventType === 'DELETE') setEntries(old => old.filter(item => item.id !== (payload.old as any).id));
+        else {
+          const row = payload.new as any;
+          const item: Entry = { id: row.id, user_id: row.user_id, date: row.entry_date, reps: row.reps, sets: row.sets || 1, note: row.note || '', exercise_type: row.exercise_type || 'standard' };
+          setEntries(old => [...old.filter(entry => entry.id !== item.id), item]);
+        }
+      })
+      .subscribe(status => {
+        if (status !== 'SUBSCRIBED') return;
+        // Fetch only after Realtime confirms the channel is live. This closes the
+        // first-login race where a write could land between the snapshot and subscribe.
+        Promise.all([
+          supabase.from('profiles').select('*').eq('is_active', true),
+          supabase.from('pushup_entries').select('*').order('entry_date', { ascending: false })
+        ]).then(([profileResult, entryResult]) => {
+          if (!active) return;
+          if (profileResult.data) setMembers(old => mergeMembers(old, profileResult.data!.map((row: any) => ({ id: row.id, name: row.display_name, phone: row.phone || '', role: row.role }))));
+          if (entryResult.data) setEntries(old => mergeEntries(old, entryResult.data!.map((row: any) => ({ id: row.id, user_id: row.user_id, date: row.entry_date, reps: row.reps, sets: row.sets || 1, note: row.note || '', exercise_type: row.exercise_type || 'standard' }))));
+        });
+      });
+    return () => { active = false; void supabase.removeChannel(channel); };
+  }, [current?.id]);
+
+  useEffect(() => {
+    if (!firebaseApp || !current) return;
+    let unsubscribe: (() => void) | undefined;
+    isSupported().then(supported => {
+      if (supported) unsubscribe = onMessage(getMessaging(firebaseApp), payload => {
+        setNotice(payload.notification?.body || 'اعلان جدید دریافت شد.');
+      });
+    }).catch(() => undefined);
+    return () => unsubscribe?.();
+  }, [current?.id]);
+
+  async function authenticate() {
+    if (!supabase) { setNotice('اتصال Supabase برای ورود و ثبت‌نام واقعی تنظیم نشده است.'); return; }
+    if (!email.trim() || password.length < 6) { setNotice('ایمیل و رمز عبور معتبر وارد کنید.'); return; }
+    if (authMode === 'signup') {
+      const phone = normalizePhone(authPhone);
+      if (!authName.trim()) { setNotice('نام خود را وارد کنید.'); return; }
+      if (!phone) { setNotice('شماره موبایل را به شکل ۰۹۱۲۳۴۵۶۷۸۹ یا ۹۱۲۳۴۵۶۷۸۹ وارد کنید.'); return; }
+      const result = await supabase.auth.signUp({ email, password, options: { data: { display_name: authName.trim(), phone } } });
+      setNotice(result.error?.message || 'حساب ساخته شد. در صورت نیاز ایمیل خود را تأیید کنید.');
+    } else {
+      const result = await supabase.auth.signInWithPassword({ email, password });
+      setNotice(result.error?.message || 'ورود انجام شد.');
+    }
+  }
+
+  async function saveWorkout() {
+    const count = Number(latin(reps));
+    if (!Number.isInteger(count) || count < 1 || count > 5000) { setNotice('تعداد شنا باید عددی بین ۱ تا ۵۰۰۰ باشد.'); return; }
+    if (!current) return;
+    setSaving(true);
+    const workout: Entry = { id: crypto.randomUUID(), user_id: current.id, date: entryDate, reps: count, sets: 1, note: note.trim(), exercise_type: exerciseType };
+    if (supabase) {
+      const { data, error } = await supabase.from('pushup_entries').insert({
+        user_id: current.id, entry_date: entryDate, reps: count, sets: 1, note: note.trim(), exercise_type: exerciseType
+      }).select().single();
+      if (error) { setNotice('ثبت تمرین انجام نشد: ' + error.message); setSaving(false); return; }
+      workout.id = data.id;
+      setEntries(old => [...old.filter(item => item.id !== workout.id), workout]);
+      // Ask the server to notify the rest of the crew. Notification delivery is best-effort.
+      void supabase.functions.invoke('send-push', { body: { entry_id: data.id } }).catch(error => console.warn('Push notification failed:', error));
+    } else setEntries(old => [workout, ...old]);
+    setReps('۳۰'); setNote(''); setSaving(false); setTab('log');
+    setNotice('تمرین با موفقیت ثبت شد؛ خسته نباشی! 💪');
+  }
+
+
+  async function saveMember(memberId: string) {
+    const name = memberEditingName.trim();
+    const phone = normalizePhone(memberEditingPhone);
+    if (!name || !phone) { setNotice('نام و شماره موبایل معتبر وارد کنید.'); return; }
+    if (members.some(member => member.id !== memberId && member.phone === phone)) { setNotice('این شماره موبایل قبلاً برای عضو دیگری ثبت شده است.'); return; }
+    if (!supabase) return;
+    const { error } = await supabase.from('profiles').update({ display_name: name, phone }).eq('id', memberId);
+    if (error) { setNotice('به‌روزرسانی عضو ناموفق بود: ' + error.message); return; }
+    setMembers(old => old.map(member => member.id === memberId ? { ...member, name, phone } : member));
+    if (current?.id === memberId) setCurrent({ ...current, name, phone });
+    setMemberEditingId(null);
+    setNotice('اطلاعات عضو به‌روزرسانی شد.');
+  }
+
+  async function deactivateMember(memberId: string) {
+    if (!supabase || !isAdmin || memberId === current?.id) return;
+    if (!window.confirm('این عضو از فهرست فعال گروه حذف شود؟ سابقه تمرین او حفظ می‌شود.')) return;
+    const { error } = await supabase.from('profiles').update({ is_active: false }).eq('id', memberId);
+    if (error) { setNotice('حذف عضو ناموفق بود: ' + error.message); return; }
+    setMembers(old => old.filter(member => member.id !== memberId));
+    setNotice('عضو از گروه فعال حذف شد.');
+  }
+
+  async function enableNotifications() {
+    if (!firebaseApp || !supabase || !current || !vapidKey) {
+      setNotice('برای فعال‌سازی اعلان، تنظیمات Firebase و کلید VAPID را در تنظیمات مخزن وارد کنید.');
+      return;
+    }
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission !== 'granted') { setNotice('اجازه ارسال اعلان داده نشد.'); return; }
+      const swUrl = new URL(import.meta.env.BASE_URL + 'fcm/firebase-messaging-sw.js', window.location.origin);
+      Object.entries(firebaseConfig).forEach(([key, value]) => swUrl.searchParams.set(key, value || ''));
+      const registration = await navigator.serviceWorker.register(swUrl.toString());
+      const token = await getToken(getMessaging(firebaseApp), { vapidKey, serviceWorkerRegistration: registration });
+      if (!token) throw new Error('توکن اعلان دریافت نشد.');
+      const { error } = await supabase.from('push_subscriptions').upsert({ user_id: current.id, token, updated_at: new Date().toISOString() }, { onConflict: 'token' });
+      if (error) throw error;
+      setPushEnabled(true); setNotice('اعلان‌های Push-up Bros فعال شد.');
+    } catch (error) {
+      setNotice('فعال‌سازی اعلان ناموفق بود: ' + (error instanceof Error ? error.message : 'خطای ناشناخته'));
+    }
+  }
+
+  async function installApp() {
+    if (!installPrompt) { setNotice('از منوی مرورگر گزینه Add to Home Screen یا Install را انتخاب کنید.'); return; }
+    await installPrompt.prompt();
+    setInstallPrompt(null);
+  }
+
+  async function signOut() { if (supabase) await supabase.auth.signOut(); setCurrent(null); setTab('log'); }
+
+  if (!ready) return <div className="loading-screen">در حال آماده‌سازی گروه…</div>;
+  if (supabase && !current) return <div className="auth-screen"><section className="glass auth-card">
+    <div className="brand-mark"><Dumbbell size={23}/></div>
+    <div className="eyebrow">به جمع دوستانت بپیوند</div><h1>Push-up Bros</h1>
+    <p>{authMode === 'signup' ? 'حساب بساز و به چالش گروهی ملحق شو.' : 'برای ثبت تمرین و دیدن رقابت گروه وارد شو.'}</p>
+    {authMode === 'signup' && <><label>نام نمایشی<input value={authName} onChange={event => setAuthName(event.target.value)} placeholder="نام شما"/></label><label>شماره موبایل<div className="phone-input"><span>+98</span><input value={authPhone} onChange={event => setAuthPhone(event.target.value.replace(/[^0-9۰-۹٠-٩+]/g, ''))} placeholder="۰۹۱۲۳۴۵۶۷۸۹"/></div></label></>}
+    <label>ایمیل<input type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="name@example.com"/></label>
+    <label>رمز عبور<input type="password" value={password} onChange={event => setPassword(event.target.value)} placeholder="حداقل ۶ کاراکتر"/></label>
+    <button className="neon-button full" onClick={authenticate}>{authMode === 'signup' ? 'ایجاد حساب' : 'ورود به حساب'}</button>
+    <button className="link-button" onClick={() => setAuthMode(authMode === 'signup' ? 'signin' : 'signup')}>{authMode === 'signup' ? 'حساب دارید؟ وارد شوید' : 'حساب ندارید؟ ثبت‌نام کنید'}</button>
+    {notice && <p className="notice error">{notice}</p>}
+  </section></div>;
+
+
+  return <div className="app-shell" dir="rtl">
+    <header className="app-header glass">
+      <div className="brand-lockup"><div className="brand-mark"><Dumbbell size={21}/></div><div><b>Push-up Bros</b><small>قوی‌تر در کنار هم</small></div></div>
+      <div className="header-actions"><span className="live-status"><i/> گروه فعال</span>{installPrompt && <button className="icon-action" onClick={installApp} title="نصب برنامه"><Download size={18}/></button>}<button className="icon-action" onClick={enableNotifications} title="فعال‌سازی اعلان"><Bell size={18}/></button></div>
+    </header>
+    <main className="main-content">
+      <section className="welcome-strip"><div><div className="eyebrow"><Zap size={13}/> چالش امروز</div><h1>سلام {current?.name || 'دوست'}! <span>آماده‌ای؟</span></h1><p>هر تکرار، یک قدم به هدف نزدیک‌ترت می‌کند.</p></div><div className="today-counter"><Flame size={18}/><b>{fa(myToday)}</b><small>شنا امروز</small></div></section>
+
+      {tab === 'log' && <section className="workout-layout">
+        <div className="glass workout-card">
+          <div className="section-heading"><div><span className="eyebrow">ثبت سریع تمرین</span><h2><Dumbbell size={19}/> امروز چندتا شنا زدی؟</h2></div><span className="pulse-dot"/></div>
+          <label className="big-count-label">تعداد کل شنا</label>
+          <div className="count-control"><button aria-label="کاهش تعداد" onClick={() => setReps(String(Math.max(1, (Number(latin(reps)) || 1) - 1)))}>−</button><input aria-label="تعداد شنا" inputMode="numeric" value={fa(reps)} onChange={event => setReps(latin(event.target.value).replace(/\D/g, ''))}/><button aria-label="افزایش تعداد" onClick={() => setReps(String(Math.min(5000, (Number(latin(reps)) || 0) + 1)))}>+</button></div>
+          <label className="form-label">نوع شنا</label><select className="neon-select" value={exerciseType} onChange={event => setExerciseType(event.target.value)}>{types.map(type => <option key={type.id} value={type.id}>{type.name} · {type.level}</option>)}</select>
+          <div className="selected-tip"><b>{selectedType.name}</b><p>{selectedType.cue}</p></div>
+          <label className="form-label">تاریخ تمرین</label><DatePicker calendar={persian} locale={persian_fa} calendarPosition="bottom-right" format="YYYY/MM/DD" value={new Date(entryDate + 'T12:00:00')} inputClass="neon-input jalali-input" onChange={date => { if (date) { const selected = date.toDate(); setEntryDate(selected.getFullYear() + '-' + String(selected.getMonth() + 1).padStart(2, '0') + '-' + String(selected.getDate()).padStart(2, '0')); } }}/>
+          <label className="form-label">یادداشت (اختیاری)</label><input className="neon-input" value={note} onChange={event => setNote(event.target.value)} placeholder="مثلاً بعد از تمرین باشگاه"/>
+          <button className="neon-button full save-button" disabled={saving} onClick={saveWorkout}><Check size={18}/>{saving ? 'در حال ثبت…' : 'ثبت تمرین'}</button>
+        </div>
+        <aside className="side-stats">
+          <div className="glass mini-stat"><span className="stat-icon cyan"><Activity/></span><small>مجموع این ماه</small><strong>{fa(myMonth.toLocaleString())}</strong><span>تکرار ثبت‌شده</span></div>
+          <div className="glass mini-stat"><span className="stat-icon pink"><Trophy/></span><small>جایگاه شما</small><strong>{fa((leaderboard.findIndex(member => member.id === current?.id) + 1) || '—')}</strong><span>در جدول ماهانه</span></div>
+          <div className="glass mini-stat encouragement"><Flame/><b>پیوستگی مهم‌تر از رکورد است</b><p>با فرم درست و استراحت کافی پیشرفت کن.</p></div>
+        </aside>
+      </section>}
+
+
+      {tab === 'log' && <section className="glass recent-panel"><div className="section-heading"><div><span className="eyebrow">فعالیت گروه</span><h2><Activity size={19}/> آخرین تمرین‌ها</h2></div></div>{entries.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6).map(entry => <div className="leader-item" key={entry.id}><div className="member-avatar">{members.find(member => member.id === entry.user_id)?.name.slice(0, 1) || '؟'}</div><b>{members.find(member => member.id === entry.user_id)?.name || 'عضو گروه'}</b><small>{types.find(type => type.id === entry.exercise_type)?.name || 'شنا'}</small><strong>{fa(entry.reps)} <small>تکرار</small></strong></div>)}{entries.length === 0 && <p className="empty-state">هنوز تمرینی ثبت نشده است.</p>}</section>}
+
+      {tab === 'learn' && <section className="glass content-panel"><div className="section-heading"><div><span className="eyebrow">آموزش حرکت‌ها</span><h2><BookOpen size={19}/> کتابخانه شنا</h2></div></div>
+        <div className="learning-layout"><div className="type-list">{types.map(type => <button key={type.id} className={selectedLearn === type.id ? 'type-option active' : 'type-option'} onClick={() => setSelectedLearn(type.id)}><span>{type.name}</span><small>{type.level}</small></button>)}</div>
+          <article className="type-detail"><div className="demo-stage"><div className="demo-figure"><div className="figure-head"/><div className="figure-body"/><div className="figure-arm left"/><div className="figure-arm right"/><div className="figure-leg left"/><div className="figure-leg right"/></div><span>نمایش شماتیک حرکت</span></div>
+            <div className="type-meta"><span>{learnType.level}</span><span>{learnType.muscles}</span></div><h3>{learnType.name}</h3><p>{learnType.description}</p><div className="instruction"><b>نکته اجرای صحیح</b><p>{learnType.cue}</p></div><div className="warning"><b>مراقب باش</b><p>{learnType.warning}</p></div><a className="demo-link" href={learnType.demo} target="_blank" rel="noreferrer">تماشای GIF آموزشی حرکت ↗</a>
+          </article></div>
+        <p className="safety-footnote">اگر هنگام حرکت درد تیز یا غیرعادی احساس کردی، تمرین را متوقف کن. ابتدا حرکت‌های ساده‌تر را با فرم صحیح یاد بگیر و به‌تدریج سختی را افزایش بده.</p>
+      </section>}
+
+      {tab === 'leaderboard' && <section className="glass content-panel"><div className="section-heading"><div><span className="eyebrow">رقابت دوستانه</span><h2><Trophy size={19}/> جدول رتبه‌بندی</h2></div><input className="month-picker" type="month" value={month} onChange={event => setMonth(event.target.value)}/></div><div className="leaderboard-list">{leaderboard.map((member, index) => <div className={member.id === current?.id ? 'leader-item you' : 'leader-item'} key={member.id}><span className="leader-rank">{fa(index + 1)}</span><div className="member-avatar">{member.name.slice(0, 1)}</div><b>{member.name}{member.id === current?.id ? ' (شما)' : ''}</b><strong>{fa(member.total.toLocaleString())} <small>شنا</small></strong></div>)}{leaderboard.length === 0 && <p className="empty-state">هنوز عضوی در جدول نیست.</p>}</div></section>}
+
+      {tab === 'profile' && <section className="glass content-panel"><div className="section-heading"><div><span className="eyebrow">حساب کاربری</span><h2><ShieldCheck size={19}/> تنظیمات و اعلان‌ها</h2></div></div><div className="profile-summary"><div className="member-avatar large">{current?.name.slice(0, 1)}</div><div><b>{current?.name}</b><small>{current?.phone || current?.id}</small></div></div><div className="setting-row"><div><b>اعلان‌های گروه</b><small>وقتی دوستانت تمرین ثبت می‌کنند اعلان بگیر</small></div><button className="neon-button" onClick={enableNotifications}><Bell size={16}/> فعال‌سازی</button></div><div className="setting-row"><div><b>نصب روی گوشی</b><small>دسترسی سریع از صفحه اصلی موبایل</small></div><button className="neon-button secondary" onClick={installApp}><Smartphone size={16}/> نصب برنامه</button></div><div className="setting-row"><div><b>وضعیت سرویس اعلان</b><small>{firebaseReady ? 'Firebase آماده پیکربندی است' : 'نیازمند تنظیم کلیدهای Firebase در مخزن'}</small></div><span className="status-tag">{pushEnabled ? 'فعال' : 'تنظیم نشده'}</span></div>{isAdmin && <button className="neon-button secondary" onClick={() => setTab('members')}><Users size={16}/> مدیریت اعضا</button>}<button className="logout-button" onClick={signOut}><LogOut size={16}/> خروج از حساب</button></section>}
+
+      {tab === 'members' && isAdmin && <section className="glass content-panel"><div className="section-heading"><div><span className="eyebrow">اعضای گروه</span><h2><Users size={19}/> مدیریت اعضا</h2></div></div>{members.map(member => <div className="member-admin-row" key={member.id}><div className="member-avatar">{member.name.slice(0, 1)}</div>{memberEditingId === member.id ? <div className="member-edit"><input value={memberEditingName} onChange={event => setMemberEditingName(event.target.value)} placeholder="نام عضو"/><input value={memberEditingPhone} onChange={event => setMemberEditingPhone(event.target.value)} placeholder="شماره موبایل"/><button className="neon-button" onClick={() => saveMember(member.id)}>ذخیره</button><button className="logout-button" onClick={() => setMemberEditingId(null)}>لغو</button></div> : <><b>{member.name}</b><small>{member.role === 'admin' ? 'مدیر' : 'عضو'}</small><button className="neon-button secondary" onClick={() => { setMemberEditingId(member.id); setMemberEditingName(member.name); setMemberEditingPhone(member.phone); }}>ویرایش</button>{member.id !== current?.id && <button className="logout-button" onClick={() => deactivateMember(member.id)}>حذف از گروه</button>}</>}</div>)}</section>}
+    </main>
+    <nav className="bottom-nav"><button className={tab === 'log' ? 'active' : ''} onClick={() => setTab('log')}><Plus/><span>ثبت تمرین</span></button><button className={tab === 'learn' ? 'active' : ''} onClick={() => setTab('learn')}><BookOpen/><span>آموزش</span></button><button className={tab === 'leaderboard' ? 'active' : ''} onClick={() => setTab('leaderboard')}><Trophy/><span>رتبه‌بندی</span></button><button className={tab === 'profile' || tab === 'members' ? 'active' : ''} onClick={() => setTab('profile')}><Users/><span>حساب من</span></button></nav>
+    {notice && <div className="toast" role="status">{notice}<button onClick={() => setNotice('')}><X size={16}/></button></div>}
+  </div>;
 }
-function tabTitle(key:string){const labels:Record<string,string>={Overview:'داشبورد',Leaderboard:'جدول رتبه‌بندی','My Progress':'پیشرفت من',Members:'اعضای گروه','SMS Center':'مرکز پیامک',Settings:'تنظیمات'};return labels[key]||key}
-function Stat({icon,label,value,sub,tone}:{icon:any;label:string;value:string;sub:string;tone:string}){return <div className="stat-card"><div className={'stat-icon '+tone}>{icon}</div><div className="stat-label">{label}</div><div className="stat-value">{value}</div><div className="stat-sub">{sub}</div></div>}
-function ActivityList({rows,members}:{rows:Entry[];members:Member[]}){return <div className="activity-list">{rows.length?rows.map(e=>{const m=members.find(x=>x.id===e.user_id);return <div className="activity-row" key={e.id}><div className="activity-icon"><Dumbbell size={17}/></div><div className="activity-copy"><b>{m?.name||'عضو گروه'} تمرین ثبت کرد</b><small>{new Date(e.date+'T12:00:00').toLocaleDateString('fa-IR',{year:'numeric',month:'long',day:'numeric'})}{e.note?' · '+e.note:''}</small></div><div className="activity-reps"><b>{faDigits(e.reps)}</b><small>شنا · {faDigits(e.sets)} ست</small></div></div>}):<p className="empty">هنوز تمرینی ثبت نشده است. اولین تمرینت را ثبت کن!</p>}</div>}
+
+function mergeMembers(oldItems: Member[], incoming: Member[]) {
+  const map = new Map(oldItems.map(item => [item.id, item]));
+  incoming.forEach(item => map.set(item.id, item));
+  return [...map.values()];
+}
+function mergeEntries(oldItems: Entry[], incoming: Entry[]) {
+  const map = new Map(oldItems.map(item => [item.id, item]));
+  incoming.forEach(item => map.set(item.id, item));
+  return [...map.values()];
+}
+
 export default App;

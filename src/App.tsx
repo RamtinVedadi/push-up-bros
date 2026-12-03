@@ -27,6 +27,27 @@ const vapidKey = import.meta.env.VITE_FIREBASE_VAPID_KEY as string | undefined;
 const firebaseReady = Object.values(firebaseConfig).every(Boolean) && Boolean(vapidKey);
 const firebaseApp = firebaseReady ? (getApps()[0] ?? initializeApp(firebaseConfig)) : null;
 
+// Firebase requires an activated worker before PushManager.subscribe() can run.
+async function waitForServiceWorkerActivation(registration: ServiceWorkerRegistration): Promise<void> {
+  const worker = registration.active || registration.installing || registration.waiting;
+  if (!worker) throw new Error('سرویس‌ورکر اعلان پیدا نشد. صفحه را تازه‌سازی کنید و دوباره تلاش کنید.');
+  if (worker.state === 'activated') return;
+
+  await new Promise<void>((resolve, reject) => {
+    const onStateChange = () => {
+      if (worker.state === 'activated') {
+        worker.removeEventListener('statechange', onStateChange);
+        resolve();
+      } else if (worker.state === 'redundant') {
+        worker.removeEventListener('statechange', onStateChange);
+        reject(new Error('نصب سرویس‌ورکر اعلان ناموفق بود. صفحه را تازه‌سازی کنید.'));
+      }
+    };
+    worker.addEventListener('statechange', onStateChange);
+    onStateChange();
+  });
+}
+
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const fa = (value: string | number) => String(value).replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
 const formatPersianDate = (value: string) => new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
@@ -242,7 +263,8 @@ function App() {
       if (permission !== 'granted') { setNotice('اجازه ارسال اعلان داده نشد.'); return; }
       const swUrl = new URL(import.meta.env.BASE_URL + 'fcm/firebase-messaging-sw.js', window.location.origin);
       Object.entries(firebaseConfig).forEach(([key, value]) => swUrl.searchParams.set(key, value || ''));
-      const registration = await navigator.serviceWorker.register(swUrl.toString());
+      const registration = await navigator.serviceWorker.register(swUrl.toString(), { scope: import.meta.env.BASE_URL + 'fcm/', updateViaCache: 'none' });
+      await waitForServiceWorkerActivation(registration);
       const token = await getToken(getMessaging(firebaseApp), { vapidKey, serviceWorkerRegistration: registration });
       if (!token) throw new Error('توکن اعلان دریافت نشد.');
       const { error } = await supabase.from('push_subscriptions').upsert({ user_id: current.id, token, updated_at: new Date().toISOString() }, { onConflict: 'token' });

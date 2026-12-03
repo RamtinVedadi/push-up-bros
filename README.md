@@ -27,6 +27,9 @@ Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to connect your Supabase pr
 
 The browser anon key is public by design; database security is enforced by RLS. Never put the Supabase service-role key in Vite variables or source control.
 
+## Remove the old SMS deployment
+Deleting the source file from Git does not automatically remove an Edge Function already deployed in Supabase. After you confirm the push-notification setup, remove the old function with `supabase functions delete send-sms` and delete the unused `SMS_API_TOKEN`, `SMS_LINE` and related SMS secrets from Supabase.
+
 ## Firebase push notifications
 1. Create a Firebase project and register a Web App.
 2. Enable Firebase Cloud Messaging. Generate a Web Push certificate key pair (VAPID) in Project Settings > Cloud Messaging.

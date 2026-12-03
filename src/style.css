@@ -47,3 +47,14 @@
 .auth-card .link-button{padding:7px 4px;line-height:1.8}
 .auth-card .link-button:hover{color:#fff;text-shadow:0 0 12px rgba(73,246,255,.45)}
 .auth-card input{direction:ltr;text-align:left}
+
+
+/* Email verification callback screen */
+.verification-card{text-align:center}
+.verification-icon{width:66px;height:66px;margin:0 auto 20px;display:grid;place-items:center;border-radius:20px;color:var(--cyan);background:rgba(73,246,255,.1);border:1px solid rgba(73,246,255,.25);box-shadow:0 0 28px rgba(73,246,255,.1)}
+.verification-icon.success{color:#7dffbd;background:rgba(68,255,164,.1);border-color:rgba(68,255,164,.35);box-shadow:0 0 28px rgba(68,255,164,.12)}
+.verification-icon.error{color:#ff8194;background:rgba(255,79,100,.1);border-color:rgba(255,79,100,.35)}
+.verification-card h1{font-size:23px}
+.verification-card .neon-button{margin-top:5px}
+.verification-loader{display:block;width:28px;height:28px;margin:18px auto 4px;border:3px solid rgba(73,246,255,.2);border-top-color:var(--cyan);border-radius:50%;animation:verification-spin .8s linear infinite}
+@keyframes verification-spin{to{transform:rotate(360deg)}}

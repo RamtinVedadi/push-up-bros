@@ -22,6 +22,7 @@ create table if not exists public.pushup_entries (
   created_at timestamptz not null default now()
 );
 alter table public.pushup_entries add column if not exists exercise_type text not null default 'standard';
+alter table public.pushup_entries add column if not exists notification_sent_at timestamptz;
 alter table public.pushup_entries alter column sets set default 1;
 create index if not exists pushup_entries_date_idx on public.pushup_entries(entry_date desc);
 create index if not exists pushup_entries_user_date_idx on public.pushup_entries(user_id, entry_date desc);

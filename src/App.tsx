@@ -89,6 +89,13 @@ function App() {
   const [year, setYear] = useState(today().slice(0, 4));
   const [authMode, setAuthMode] = useState<'signin' | 'signup' | 'reset' | 'recovery'>('signin');
   const [recoveryMode, setRecoveryMode] = useState(false);
+  const [emailVerificationStatus, setEmailVerificationStatus] = useState<'processing' | 'success' | 'error' | null>(() => {
+    const query = new URLSearchParams(window.location.search);
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    if (query.has('error') || hash.has('error')) return 'error';
+    if (query.has('code') || query.get('type') === 'signup' || hash.get('type') === 'signup' || hash.has('access_token')) return 'processing';
+    return null;
+  });
   const [confirmPassword, setConfirmPassword] = useState('');
   const [authName, setAuthName] = useState('');
   const [authPhone, setAuthPhone] = useState('');
@@ -131,10 +138,16 @@ function App() {
     if (!supabase) { setReady(true); return; }
     let alive = true;
     supabase.auth.getSession().then(async ({ data }) => {
-      if (data.session?.user) await loadCurrentUser(data.session.user.id);
+      if (data.session?.user) {
+        if (data.session.user.email_confirmed_at && emailVerificationStatus === 'processing') setEmailVerificationStatus('success');
+        await loadCurrentUser(data.session.user.id);
+      }
       if (alive) setReady(true);
     });
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_IN' && session?.user?.email_confirmed_at && emailVerificationStatus === 'processing') {
+        setEmailVerificationStatus('success');
+      }
       if (event === 'PASSWORD_RECOVERY') {
         setRecoveryMode(true);
         setAuthMode('recovery');
@@ -222,8 +235,16 @@ function App() {
       const phone = normalizePhone(authPhone);
       if (!authName.trim()) { setNotice('نام خود را وارد کنید.'); return; }
       if (!phone) { setNotice('شماره موبایل را به شکل ۰۹۱۲۳۴۵۶۷۸۹ یا ۹۱۲۳۴۵۶۷۸۹ وارد کنید.'); return; }
-      const result = await supabase.auth.signUp({ email: email.trim(), password, options: { data: { display_name: authName.trim(), phone } } });
-      setNotice(result.error?.message || 'حساب ساخته شد. در صورت نیاز ایمیل خود را تأیید کنید.');
+      const emailRedirectTo = new URL(import.meta.env.BASE_URL, window.location.origin).toString();
+      const result = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: {
+          emailRedirectTo,
+          data: { display_name: authName.trim(), phone }
+        }
+      });
+      setNotice(result.error?.message || 'حساب ساخته شد. لینک تأیید به ایمیل شما ارسال شد؛ پس از کلیک روی لینک به Push-up Bros برمی‌گردید.');
     } else {
       const result = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       setNotice(result.error?.message || 'ورود انجام شد.');
@@ -319,6 +340,37 @@ function App() {
   async function signOut() { if (supabase) await supabase.auth.signOut(); setCurrent(null); setTab('log'); }
 
   if (!ready) return <div className="loading-screen">در حال آماده‌سازی گروه…</div>;
+  if (emailVerificationStatus) {
+    const query = new URLSearchParams(window.location.search);
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const verificationError = query.get('error_description') || query.get('error') || hash.get('error_description') || hash.get('error');
+    return <div className="auth-screen"><section className="glass auth-card verification-card">
+      <div className={`verification-icon ${emailVerificationStatus}`}>
+        {emailVerificationStatus === 'success' ? <Check size={30}/> : emailVerificationStatus === 'error' ? <X size={30}/> : <Activity size={30}/>}
+      </div>
+      <div className="eyebrow">Push-up Bros · تأیید ایمیل</div>
+      <h1>{emailVerificationStatus === 'success' ? 'ایمیل شما تأیید شد!' : emailVerificationStatus === 'error' ? 'تأیید ایمیل انجام نشد' : 'در حال تأیید ایمیل…'}</h1>
+      <p>{emailVerificationStatus === 'success'
+        ? 'حساب شما با موفقیت فعال شد. خوش آمدی! حالا می‌توانی وارد گروه شوی و تمرین‌هایت را ثبت کنی.'
+        : emailVerificationStatus === 'error'
+          ? (verificationError ? 'لینک تأیید معتبر نیست یا منقضی شده است. دوباره ثبت‌نام کنید یا از مدیر گروه لینک تازه بخواهید.' : 'لینک تأیید معتبر نیست یا منقضی شده است. دوباره تلاش کنید.')
+          : 'لطفاً چند لحظه صبر کن؛ در حال بررسی لینک امن تأیید حساب هستیم.'}</p>
+      {emailVerificationStatus === 'success' && <button className="neon-button full" onClick={() => {
+        void supabase?.auth.signOut();
+        setCurrent(null);
+        setAuthMode('signin');
+        setEmailVerificationStatus(null);
+        window.history.replaceState({}, document.title, new URL(import.meta.env.BASE_URL, window.location.origin).toString());
+      }}>رفتن به صفحه ورود</button>}
+      {emailVerificationStatus === 'error' && <button className="neon-button full" onClick={() => {
+        setEmailVerificationStatus(null);
+        setAuthMode('signup');
+        window.history.replaceState({}, document.title, new URL(import.meta.env.BASE_URL, window.location.origin).toString());
+      }}>بازگشت به ثبت‌نام</button>}
+      {emailVerificationStatus === 'processing' && <span className="verification-loader" aria-label="در حال بارگذاری"/>}
+      <div className="hint">قوی‌تر در کنار هم 💪</div>
+    </section></div>;
+  }
   if (supabase && (!current || recoveryMode)) return <div className="auth-screen"><section className="glass auth-card">
     <div className="brand-mark"><Dumbbell size={23}/></div>
     <div className="eyebrow">به جمع دوستانت بپیوند</div><h1>Push-up Bros</h1>

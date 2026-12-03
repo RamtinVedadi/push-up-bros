@@ -1,4 +1,4 @@
--- Run this file in Supabase SQL Editor.
+-- Push-up Bros schema. Run in Supabase SQL Editor.
 create extension if not exists pgcrypto;
 
 create table if not exists public.profiles (
@@ -16,14 +16,24 @@ create table if not exists public.pushup_entries (
   user_id uuid not null references public.profiles(id) on delete cascade,
   entry_date date not null default current_date,
   reps integer not null check (reps between 1 and 5000),
-  sets integer not null check (sets between 1 and 100),
+  sets integer not null default 1 check (sets between 1 and 100),
+  exercise_type text not null default 'standard',
   note text not null default '',
   created_at timestamptz not null default now()
 );
+alter table public.pushup_entries add column if not exists exercise_type text not null default 'standard';
+alter table public.pushup_entries alter column sets set default 1;
 create index if not exists pushup_entries_date_idx on public.pushup_entries(entry_date desc);
 create index if not exists pushup_entries_user_date_idx on public.pushup_entries(user_id, entry_date desc);
 
--- Create a profile automatically when a user signs up.
+create table if not exists public.push_subscriptions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  token text not null unique,
+  updated_at timestamptz not null default now()
+);
+create index if not exists push_subscriptions_user_idx on public.push_subscriptions(user_id);
+
 create or replace function public.handle_new_user()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
@@ -47,13 +57,41 @@ $$;
 
 alter table public.profiles enable row level security;
 alter table public.pushup_entries enable row level security;
+alter table public.push_subscriptions enable row level security;
+
+drop policy if exists "Authenticated users can view crew profiles" on public.profiles;
 create policy "Authenticated users can view crew profiles" on public.profiles for select to authenticated using (true);
+drop policy if exists "Users can update their own basic profile" on public.profiles;
 create policy "Users can update their own basic profile" on public.profiles for update to authenticated using (id = auth.uid()) with check (id = auth.uid() and role = 'member');
+drop policy if exists "Admins can manage profiles" on public.profiles;
 create policy "Admins can manage profiles" on public.profiles for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+drop policy if exists "Crew can view workout totals" on public.pushup_entries;
 create policy "Crew can view workout totals" on public.pushup_entries for select to authenticated using (true);
+drop policy if exists "Members insert their own workouts" on public.pushup_entries;
 create policy "Members insert their own workouts" on public.pushup_entries for insert to authenticated with check (user_id = auth.uid());
+drop policy if exists "Members update their own workouts" on public.pushup_entries;
 create policy "Members update their own workouts" on public.pushup_entries for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists "Members delete their own workouts" on public.pushup_entries;
 create policy "Members delete their own workouts" on public.pushup_entries for delete to authenticated using (user_id = auth.uid());
 
--- IMPORTANT: after your first account signs up, promote it to admin in SQL Editor:
--- update public.profiles set role = 'admin' where id = (select id from auth.users where email = 'YOUR_EMAIL');
+drop policy if exists "Users manage their own push subscriptions" on public.push_subscriptions;
+create policy "Users manage their own push subscriptions" on public.push_subscriptions
+for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- Enable Postgres Changes so member and workout updates reach open clients.
+do $$
+begin
+  alter publication supabase_realtime add table public.profiles;
+exception when duplicate_object then null;
+when undefined_object then raise notice 'Create the supabase_realtime publication in Supabase before enabling Realtime.';
+end $$;
+do $$
+begin
+  alter publication supabase_realtime add table public.pushup_entries;
+exception when duplicate_object then null;
+when undefined_object then raise notice 'Create the supabase_realtime publication in Supabase before enabling Realtime.';
+end $$;
+
+-- After your first account signs up, promote it to admin:
+-- update public.profiles set role='admin' where id=(select id from auth.users where email='YOUR_EMAIL');

@@ -137,17 +137,19 @@ function App() {
           setEntries(old => [...old.filter(entry => entry.id !== item.id), item]);
         }
       })
-      .subscribe();
-    // Subscribe first, then fetch a snapshot. Merge by id so live events arriving during
-    // the initial fetch are not lost and the first-login screen is populated immediately.
-    Promise.all([
-      supabase.from('profiles').select('*').eq('is_active', true),
-      supabase.from('pushup_entries').select('*').order('entry_date', { ascending: false })
-    ]).then(([profileResult, entryResult]) => {
-      if (!active) return;
-      if (profileResult.data) setMembers(old => mergeMembers(old, profileResult.data!.map((row: any) => ({ id: row.id, name: row.display_name, phone: row.phone || '', role: row.role }))));
-      if (entryResult.data) setEntries(old => mergeEntries(old, entryResult.data!.map((row: any) => ({ id: row.id, user_id: row.user_id, date: row.entry_date, reps: row.reps, sets: row.sets || 1, note: row.note || '', exercise_type: row.exercise_type || 'standard' }))));
-    });
+      .subscribe(status => {
+        if (status !== 'SUBSCRIBED') return;
+        // Fetch only after Realtime confirms the channel is live. This closes the
+        // first-login race where a write could land between the snapshot and subscribe.
+        Promise.all([
+          supabase.from('profiles').select('*').eq('is_active', true),
+          supabase.from('pushup_entries').select('*').order('entry_date', { ascending: false })
+        ]).then(([profileResult, entryResult]) => {
+          if (!active) return;
+          if (profileResult.data) setMembers(old => mergeMembers(old, profileResult.data!.map((row: any) => ({ id: row.id, name: row.display_name, phone: row.phone || '', role: row.role }))));
+          if (entryResult.data) setEntries(old => mergeEntries(old, entryResult.data!.map((row: any) => ({ id: row.id, user_id: row.user_id, date: row.entry_date, reps: row.reps, sets: row.sets || 1, note: row.note || '', exercise_type: row.exercise_type || 'standard' }))));
+        });
+      });
     return () => { active = false; void supabase.removeChannel(channel); };
   }, [current?.id]);
 

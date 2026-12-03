@@ -29,6 +29,9 @@ const firebaseApp = firebaseReady ? (getApps()[0] ?? initializeApp(firebaseConfi
 
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const fa = (value: string | number) => String(value).replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
+const formatPersianDate = (value: string) => new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
+  year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Asia/Tehran'
+}).format(new Date(value + 'T12:00:00+03:30'));
 const latin = (value: string) => value.replace(/[۰-۹٠-٩]/g, d => String(d >= '۰' && d <= '۹' ? '۰۱۲۳۴۵۶۷۸۹'.indexOf(d) : '٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
 const normalizePhone = (value: string) => {
   let phone = latin(value).replace(/\D/g, '');
@@ -279,6 +282,11 @@ function App() {
           <div className="section-heading"><div><span className="eyebrow">ثبت سریع تمرین</span><h2><Dumbbell size={19}/> امروز چندتا شنا زدی؟</h2></div><span className="pulse-dot"/></div>
           <label className="big-count-label">تعداد کل شنا</label>
           <div className="count-control"><button aria-label="کاهش تعداد" onClick={() => setReps(String(Math.max(1, (Number(latin(reps)) || 1) - 1)))}>−</button><input aria-label="تعداد شنا" inputMode="numeric" value={fa(reps)} onChange={event => setReps(latin(event.target.value).replace(/\D/g, ''))}/><button aria-label="افزایش تعداد" onClick={() => setReps(String(Math.min(5000, (Number(latin(reps)) || 0) + 1)))}>+</button></div>
+          <div className="quick-reps" aria-label="انتخاب سریع تعداد شنا">
+            {[5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60].map(value => (
+              <button key={value} type="button" className={Number(latin(reps)) === value ? 'quick-rep active' : 'quick-rep'} onClick={() => setReps(String(value))}>{fa(value)}</button>
+            ))}
+          </div>
           <label className="form-label">نوع شنا</label><select className="neon-select" value={exerciseType} onChange={event => setExerciseType(event.target.value)}>{types.map(type => <option key={type.id} value={type.id}>{type.name} · {type.level}</option>)}</select>
           <div className="selected-tip"><b>{selectedType.name}</b><p>{selectedType.cue}</p></div>
           <label className="form-label">تاریخ تمرین</label><DatePicker calendar={persian} locale={persian_fa} calendarPosition="bottom-right" format="YYYY/MM/DD" value={new Date(entryDate + 'T12:00:00')} inputClass="neon-input jalali-input" onChange={date => { if (date) { const selected = date.toDate(); setEntryDate(selected.getFullYear() + '-' + String(selected.getMonth() + 1).padStart(2, '0') + '-' + String(selected.getDate()).padStart(2, '0')); } }}/>
@@ -293,7 +301,7 @@ function App() {
       </section>}
 
 
-      {tab === 'log' && <section className="glass recent-panel"><div className="section-heading"><div><span className="eyebrow">فعالیت گروه</span><h2><Activity size={19}/> آخرین تمرین‌ها</h2></div></div>{entries.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6).map(entry => <div className="leader-item" key={entry.id}><div className="member-avatar">{members.find(member => member.id === entry.user_id)?.name.slice(0, 1) || '؟'}</div><b>{members.find(member => member.id === entry.user_id)?.name || 'عضو گروه'}</b><small>{types.find(type => type.id === entry.exercise_type)?.name || 'شنا'}</small><strong>{fa(entry.reps)} <small>تکرار</small></strong></div>)}{entries.length === 0 && <p className="empty-state">هنوز تمرینی ثبت نشده است.</p>}</section>}
+      {tab === 'log' && <section className="glass recent-panel"><div className="section-heading"><div><span className="eyebrow">فعالیت گروه</span><h2><Activity size={19}/> آخرین تمرین‌ها</h2></div></div>{entries.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6).map(entry => <div className="leader-item activity-item" key={entry.id}><div className="member-avatar">{members.find(member => member.id === entry.user_id)?.name.slice(0, 1) || '؟'}</div><b>{members.find(member => member.id === entry.user_id)?.name || 'عضو گروه'}</b><small>{types.find(type => type.id === entry.exercise_type)?.name || 'شنا'}</small><span className="activity-date">{formatPersianDate(entry.date)}</span><strong>{fa(entry.reps)} <small>تکرار</small></strong></div>)}{entries.length === 0 && <p className="empty-state">هنوز تمرینی ثبت نشده است.</p>}</section>}
 
       {tab === 'learn' && <section className="glass content-panel"><div className="section-heading"><div><span className="eyebrow">آموزش حرکت‌ها</span><h2><BookOpen size={19}/> کتابخانه شنا</h2></div></div>
         <div className="learning-layout"><div className="type-list">{types.map(type => <button key={type.id} className={selectedLearn === type.id ? 'type-option active' : 'type-option'} onClick={() => setSelectedLearn(type.id)}><span>{type.name}</span><small>{type.level}</small></button>)}</div>

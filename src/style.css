@@ -39,3 +39,5 @@
 .year-picker{width:100px;height:38px;border:1px solid var(--line);border-radius:9px;background:#101026;color:#fff;text-align:center;padding:6px;font:700 13px 'Vazirmatn',sans-serif;outline:none}
 .year-picker:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(73,246,255,.08)}
 @media(max-width:720px){.quick-reps{gap:7px;max-width:100%;padding:2px}.quick-rep{min-width:42px;height:38px;padding:0 10px}.year-picker{width:88px}}
+
+.exercise-video{display:block;width:100%;height:auto;aspect-ratio:16/9;max-height:65vh;border:0;border-radius:10px;background:#080916;position:relative;z-index:1}.demo-stage:has(.exercise-video){padding:0 0 30px;height:auto;min-height:0;display:block;overflow:hidden}.demo-stage:has(.exercise-video) .demo-caption{z-index:2;bottom:5px}

@@ -21,6 +21,21 @@ Deno.serve(async request => {
     const { data: profile } = await supabase.from("profiles").select("display_name,is_active").eq("id", user.id).single();
     if (!profile?.is_active) return json({ error: "Inactive account" }, 403);
 
+    const { entry_id: entryId } = await request.json();
+    if (typeof entryId !== "string") return json({ error: "entry_id is required" }, 400);
+    const { data: entry } = await supabase.from("pushup_entries")
+      .select("id,user_id,reps,notification_sent_at")
+      .eq("id", entryId).eq("user_id", user.id).maybeSingle();
+    if (!entry) return json({ error: "Workout not found" }, 404);
+    if (entry.notification_sent_at) return json({ success: true, duplicate: true, sent: 0 });
+
+    // Claim this entry before sending so a user cannot repeatedly broadcast the same workout.
+    const { data: claimed, error: claimError } = await supabase.from("pushup_entries")
+      .update({ notification_sent_at: new Date().toISOString() })
+      .eq("id", entryId).is("notification_sent_at", null).select("id").maybeSingle();
+    if (claimError) throw claimError;
+    if (!claimed) return json({ success: true, duplicate: true, sent: 0 });
+
     const serviceAccountText = Deno.env.get("FIREBASE_SERVICE_ACCOUNT");
     if (!serviceAccountText) return json({ error: "FIREBASE_SERVICE_ACCOUNT is not configured" }, 503);
     const serviceAccount = JSON.parse(serviceAccountText);
@@ -31,9 +46,8 @@ Deno.serve(async request => {
     if (error) throw error;
     if (!subscriptions?.length) return json({ success: true, sent: 0 });
 
-    const payload = await request.json().catch(() => ({}));
-    const title = typeof payload.title === "string" ? payload.title.slice(0, 100) : "تمرین جدید در گروه";
-    const body = typeof payload.body === "string" ? payload.body.slice(0, 180) : profile.display_name + " تمرین جدید ثبت کرد 💪";
+    const title = "تمرین جدید در گروه";
+    const body = profile.display_name + " " + entry.reps + " شنا ثبت کرد 💪";
     const endpoint = "https://fcm.googleapis.com/v1/projects/" + serviceAccount.project_id + "/messages:send";
 
     const results = await Promise.all(subscriptions.map(async subscription => {

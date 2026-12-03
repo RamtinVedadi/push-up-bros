@@ -65,7 +65,7 @@ function App() {
   const [exerciseType, setExerciseType] = useState('standard');
   const [entryDate, setEntryDate] = useState(today());
   const [note, setNote] = useState('');
-  const [month, setMonth] = useState(today().slice(0, 7));
+  const [year, setYear] = useState(today().slice(0, 4));
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
   const [authName, setAuthName] = useState('');
   const [authPhone, setAuthPhone] = useState('');
@@ -81,14 +81,14 @@ function App() {
   const [memberEditingPhone, setMemberEditingPhone] = useState('');
 
   const isAdmin = current?.role === 'admin';
-  const monthlyEntries = useMemo(() => entries.filter(item => item.date.startsWith(month)), [entries, month]);
+  const yearlyEntries = useMemo(() => entries.filter(item => item.date.startsWith(year)), [entries, year]);
   const leaderboard = useMemo(() => members.map(member => ({
     ...member,
-    total: monthlyEntries.filter(item => item.user_id === member.id).reduce((sum, item) => sum + item.reps, 0)
-  })).sort((a, b) => b.total - a.total), [members, monthlyEntries]);
+    total: yearlyEntries.filter(item => item.user_id === member.id).reduce((sum, item) => sum + item.reps, 0)
+  })).sort((a, b) => b.total - a.total), [members, yearlyEntries]);
   const myEntries = entries.filter(item => item.user_id === current?.id);
   const myToday = myEntries.filter(item => item.date === today()).reduce((sum, item) => sum + item.reps, 0);
-  const myMonth = myEntries.filter(item => item.date.startsWith(month)).reduce((sum, item) => sum + item.reps, 0);
+  const myYear = myEntries.filter(item => item.date.startsWith(year)).reduce((sum, item) => sum + item.reps, 0);
   const selectedType = types.find(item => item.id === exerciseType) || types[0];
   const learnType = types.find(item => item.id === selectedLearn) || types[0];
 
@@ -183,7 +183,7 @@ function App() {
   }
 
   async function saveWorkout() {
-    const count = Number(latin(reps));
+    const count = Number.parseInt(latin(reps).replace(/[^0-9]/g, ''), 10);
     if (!Number.isInteger(count) || count < 1 || count > 5000) { setNotice('تعداد شنا باید عددی بین ۱ تا ۵۰۰۰ باشد.'); return; }
     if (!current) return;
     setSaving(true);
@@ -281,7 +281,7 @@ function App() {
         <div className="glass workout-card">
           <div className="section-heading"><div><span className="eyebrow">ثبت سریع تمرین</span><h2><Dumbbell size={19}/> امروز چندتا شنا زدی؟</h2></div><span className="pulse-dot"/></div>
           <label className="big-count-label">تعداد کل شنا</label>
-          <div className="count-control"><button aria-label="کاهش تعداد" onClick={() => setReps(String(Math.max(1, (Number(latin(reps)) || 1) - 1)))}>−</button><input aria-label="تعداد شنا" inputMode="numeric" value={fa(reps)} onChange={event => setReps(latin(event.target.value).replace(/\D/g, ''))}/><button aria-label="افزایش تعداد" onClick={() => setReps(String(Math.min(5000, (Number(latin(reps)) || 0) + 1)))}>+</button></div>
+          <div className="count-control"><button aria-label="کاهش تعداد" onClick={() => setReps(String(Math.max(1, (Number(latin(reps)) || 1) - 1)))}>−</button><input aria-label="تعداد شنا" type="text" inputMode="numeric" pattern="[0-9۰-۹٠-٩]*" autoComplete="off" value={fa(reps)} onChange={event => setReps(latin(event.target.value).replace(/[^0-9]/g, '').slice(0, 4))}/><button aria-label="افزایش تعداد" onClick={() => setReps(String(Math.min(5000, (Number(latin(reps)) || 0) + 1)))}>+</button></div>
           <div className="quick-reps" aria-label="انتخاب سریع تعداد شنا">
             {[20, 25, 30, 35, 45, 50, 60].map(value => (
               <button key={value} type="button" className={Number(latin(reps)) === value ? 'quick-rep active' : 'quick-rep'} onClick={() => setReps(String(value))}>{fa(value)}</button>
@@ -294,7 +294,7 @@ function App() {
           <button className="neon-button full save-button" disabled={saving} onClick={saveWorkout}><Check size={18}/>{saving ? 'در حال ثبت…' : 'ثبت تمرین'}</button>
         </div>
         <aside className="side-stats">
-          <div className="glass mini-stat"><span className="stat-icon cyan"><Activity/></span><small>مجموع این ماه</small><strong>{fa(myMonth.toLocaleString())}</strong><span>تکرار ثبت‌شده</span></div>
+          <div className="glass mini-stat"><span className="stat-icon cyan"><Activity/></span><small>مجموع امسال</small><strong>{fa(myYear.toLocaleString())}</strong><span>تکرار ثبت‌شده</span></div>
           <div className="glass mini-stat"><span className="stat-icon pink"><Trophy/></span><small>جایگاه شما</small><strong>{fa((leaderboard.findIndex(member => member.id === current?.id) + 1) || '—')}</strong><span>در جدول ماهانه</span></div>
           <div className="glass mini-stat encouragement"><Flame/><b>پیوستگی مهم‌تر از رکورد است</b><p>با فرم درست و استراحت کافی پیشرفت کن.</p></div>
         </aside>
@@ -319,7 +319,7 @@ function App() {
         <p className="safety-footnote">اگر هنگام حرکت درد تیز یا غیرعادی احساس کردی، تمرین را متوقف کن. ابتدا حرکت‌های ساده‌تر را با فرم صحیح یاد بگیر و به‌تدریج سختی را افزایش بده.</p>
       </section>}
 
-      {tab === 'leaderboard' && <section className="glass content-panel"><div className="section-heading"><div><span className="eyebrow">رقابت دوستانه</span><h2><Trophy size={19}/> جدول رتبه‌بندی</h2></div><input className="month-picker" type="month" value={month} onChange={event => setMonth(event.target.value)}/></div><div className="leaderboard-list">{leaderboard.map((member, index) => <div className={member.id === current?.id ? 'leader-item you' : 'leader-item'} key={member.id}><span className="leader-rank">{fa(index + 1)}</span><div className="member-avatar">{member.name.slice(0, 1)}</div><b>{member.name}{member.id === current?.id ? ' (شما)' : ''}</b><strong>{fa(member.total.toLocaleString())} <small>شنا</small></strong></div>)}{leaderboard.length === 0 && <p className="empty-state">هنوز عضوی در جدول نیست.</p>}</div></section>}
+      {tab === 'leaderboard' && <section className="glass content-panel"><div className="section-heading"><div><span className="eyebrow">رقابت دوستانه · رتبه‌بندی سالانه</span><h2><Trophy size={19}/> جدول رتبه‌بندی سالانه</h2></div><label className="year-picker-label">سال <input className="year-picker" type="number" min="2020" max="2100" value={year} onChange={event => setYear(event.target.value.replace(/[^0-9]/g, '').slice(0, 4))}/></label></div><div className="leaderboard-list">{leaderboard.map((member, index) => <div className={member.id === current?.id ? 'leader-item you' : 'leader-item'} key={member.id}><span className="leader-rank">{fa(index + 1)}</span><div className="member-avatar">{member.name.slice(0, 1)}</div><b>{member.name}{member.id === current?.id ? ' (شما)' : ''}</b><strong>{fa(member.total.toLocaleString())} <small>شنا در سال</small></strong></div>)}{leaderboard.length === 0 && <p className="empty-state">هنوز عضوی در جدول نیست.</p>}</div></section>}
 
       {tab === 'profile' && <section className="glass content-panel"><div className="section-heading"><div><span className="eyebrow">حساب کاربری</span><h2><ShieldCheck size={19}/> تنظیمات و اعلان‌ها</h2></div></div><div className="profile-summary"><div className="member-avatar large">{current?.name.slice(0, 1)}</div><div><b>{current?.name}</b><small>{current?.phone || current?.id}</small></div></div><div className="setting-row"><div><b>اعلان‌های گروه</b><small>وقتی دوستانت تمرین ثبت می‌کنند اعلان بگیر</small></div><button className="neon-button" onClick={enableNotifications}><Bell size={16}/> فعال‌سازی</button></div><div className="setting-row"><div><b>نصب روی گوشی</b><small>دسترسی سریع از صفحه اصلی موبایل</small></div><button className="neon-button secondary" onClick={installApp}><Smartphone size={16}/> نصب برنامه</button></div><div className="setting-row"><div><b>وضعیت سرویس اعلان</b><small>{firebaseReady ? 'Firebase آماده پیکربندی است' : 'نیازمند تنظیم کلیدهای Firebase در مخزن'}</small></div><span className="status-tag">{pushEnabled ? 'فعال' : 'تنظیم نشده'}</span></div>{isAdmin && <button className="neon-button secondary" onClick={() => setTab('members')}><Users size={16}/> مدیریت اعضا</button>}<button className="logout-button" onClick={signOut}><LogOut size={16}/> خروج از حساب</button></section>}
 

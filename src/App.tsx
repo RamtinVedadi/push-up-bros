@@ -74,6 +74,7 @@ function App() {
   const [notice, setNotice] = useState('');
   const [selectedLearn, setSelectedLearn] = useState('standard');
   const [installPrompt, setInstallPrompt] = useState<any>(null);
+  const [isInstalled, setIsInstalled] = useState(() => window.matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true);
   const [pushEnabled, setPushEnabled] = useState(false);
   const [saving, setSaving] = useState(false);
   const [memberEditingId, setMemberEditingId] = useState<string | null>(null);
@@ -94,8 +95,13 @@ function App() {
 
   useEffect(() => {
     const handler = (event: Event) => { event.preventDefault(); setInstallPrompt(event); };
+    const installed = () => { setIsInstalled(true); setInstallPrompt(null); };
     window.addEventListener('beforeinstallprompt', handler);
-    return () => window.removeEventListener('beforeinstallprompt', handler);
+    window.addEventListener('appinstalled', installed);
+    const displayMode = window.matchMedia('(display-mode: standalone)');
+    const displayModeChanged = (event: MediaQueryListEvent) => setIsInstalled(event.matches);
+    displayMode.addEventListener('change', displayModeChanged);
+    return () => { window.removeEventListener('beforeinstallprompt', handler); window.removeEventListener('appinstalled', installed); displayMode.removeEventListener('change', displayModeChanged); };
   }, []);
 
   useEffect(() => {
@@ -248,9 +254,9 @@ function App() {
   }
 
   async function installApp() {
-    if (!installPrompt) { setNotice('از منوی مرورگر گزینه Add to Home Screen یا Install را انتخاب کنید.'); return; }
-    await installPrompt.prompt();
-    setInstallPrompt(null);
+    if (isInstalled) { setNotice('برنامه هم‌اکنون به‌صورت اپلیکیشن نصب شده است. آن را از آیکون صفحه اصلی باز کنید.'); return; }
+    if (!installPrompt) { const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent); setNotice(isIos ? 'در Safari روی دکمه Share بزنید و Add to Home Screen را انتخاب کنید؛ سپس برنامه را از آیکون جدید باز کنید.' : 'در Chrome منوی سه‌نقطه را باز کنید و Install app یا Add to Home screen را بزنید. اگر گزینه نصب نیست، صفحه را تازه‌سازی کنید و دوباره امتحان کنید.'); return; }
+    await installPrompt.prompt(); const choice = await installPrompt.userChoice; if (choice?.outcome === 'accepted') setNotice('در حال نصب Push-up Bros…'); setInstallPrompt(null);
   }
 
   async function signOut() { if (supabase) await supabase.auth.signOut(); setCurrent(null); setTab('log'); }
@@ -272,7 +278,7 @@ function App() {
   return <div className="app-shell" dir="rtl">
     <header className="app-header glass">
       <div className="brand-lockup"><div className="brand-mark"><Dumbbell size={21}/></div><div><b>Push-up Bros</b><small>قوی‌تر در کنار هم</small></div></div>
-      <div className="header-actions"><span className="live-status"><i/> گروه فعال</span>{installPrompt && <button className="icon-action" onClick={installApp} title="نصب برنامه"><Download size={18}/></button>}<button className="icon-action" onClick={enableNotifications} title="فعال‌سازی اعلان"><Bell size={18}/></button></div>
+      <div className="header-actions"><span className="live-status"><i/> گروه فعال</span>{!isInstalled && <button className="icon-action" onClick={installApp} title="نصب برنامه"><Download size={18}/></button>}<button className="icon-action" onClick={enableNotifications} title="فعال‌سازی اعلان"><Bell size={18}/></button></div>
     </header>
     <main className="main-content">
       <section className="welcome-strip"><div><div className="eyebrow"><Zap size={13}/> چالش امروز</div><h1>سلام {current?.name || 'دوست'}! <span>آماده‌ای؟</span></h1><p>هر تکرار، یک قدم به هدف نزدیک‌ترت می‌کند.</p></div><div className="today-counter"><Flame size={18}/><b>{fa(myToday)}</b><small>شنا امروز</small></div></section>
@@ -322,7 +328,7 @@ function App() {
 
       {tab === 'leaderboard' && <section className="glass content-panel"><div className="section-heading"><div><span className="eyebrow">رقابت دوستانه · رتبه‌بندی سالانه</span><h2><Trophy size={19}/> جدول رتبه‌بندی سالانه</h2></div><label className="year-picker-label">سال <select className="year-picker" value={year} onChange={event => setYear(event.target.value)}>{[2026, 2027, 2028, 2029, 2030].map(value => <option key={value} value={String(value)}>{fa(value)}</option>)}</select></label></div><div className="leaderboard-list">{leaderboard.map((member, index) => <div className={member.id === current?.id ? 'leader-item you' : 'leader-item'} key={member.id}><span className="leader-rank">{fa(index + 1)}</span><div className="member-avatar">{member.name.slice(0, 1)}</div><b>{member.name}{member.id === current?.id ? ' (شما)' : ''}</b><strong>{fa(member.total.toLocaleString())} <small>شنا در سال</small></strong></div>)}{leaderboard.length === 0 && <p className="empty-state">هنوز عضوی در جدول نیست.</p>}</div></section>}
 
-      {tab === 'profile' && <section className="glass content-panel"><div className="section-heading"><div><span className="eyebrow">حساب کاربری</span><h2><ShieldCheck size={19}/> تنظیمات و اعلان‌ها</h2></div></div><div className="profile-summary"><div className="member-avatar large">{current?.name.slice(0, 1)}</div><div><b>{current?.name}</b><small>{current?.phone || current?.id}</small></div></div><div className="setting-row"><div><b>اعلان‌های گروه</b><small>وقتی دوستانت تمرین ثبت می‌کنند اعلان بگیر</small></div><button className="neon-button" onClick={enableNotifications}><Bell size={16}/> فعال‌سازی</button></div><div className="setting-row"><div><b>نصب روی گوشی</b><small>دسترسی سریع از صفحه اصلی موبایل</small></div><button className="neon-button secondary" onClick={installApp}><Smartphone size={16}/> نصب برنامه</button></div><div className="setting-row"><div><b>وضعیت سرویس اعلان</b><small>{firebaseReady ? 'Firebase آماده پیکربندی است' : 'نیازمند تنظیم کلیدهای Firebase در مخزن'}</small></div><span className="status-tag">{pushEnabled ? 'فعال' : 'تنظیم نشده'}</span></div>{isAdmin && <button className="neon-button secondary" onClick={() => setTab('members')}><Users size={16}/> مدیریت اعضا</button>}<button className="logout-button" onClick={signOut}><LogOut size={16}/> خروج از حساب</button></section>}
+      {tab === 'profile' && <section className="glass content-panel"><div className="section-heading"><div><span className="eyebrow">حساب کاربری</span><h2><ShieldCheck size={19}/> تنظیمات و اعلان‌ها</h2></div></div><div className="profile-summary"><div className="member-avatar large">{current?.name.slice(0, 1)}</div><div><b>{current?.name}</b><small>{current?.phone || current?.id}</small></div></div><div className="setting-row"><div><b>اعلان‌های گروه</b><small>وقتی دوستانت تمرین ثبت می‌کنند اعلان بگیر</small></div><button className="neon-button" onClick={enableNotifications}><Bell size={16}/> فعال‌سازی</button></div><div className="setting-row"><div><b>نصب روی گوشی</b><small>{isInstalled ? "برنامه در حالت اپلیکیشن نصب شده است؛ از آیکون صفحه اصلی بازش کن" : "برای باز شدن بدون نوار مرورگر، برنامه را نصب کن"}</small></div><button className="neon-button secondary" onClick={installApp}><Smartphone size={16}/> {isInstalled ? "وضعیت نصب" : "نصب برنامه"}</button></div><div className="setting-row"><div><b>وضعیت سرویس اعلان</b><small>{firebaseReady ? 'Firebase آماده پیکربندی است' : 'نیازمند تنظیم کلیدهای Firebase در مخزن'}</small></div><span className="status-tag">{pushEnabled ? 'فعال' : 'تنظیم نشده'}</span></div>{isAdmin && <button className="neon-button secondary" onClick={() => setTab('members')}><Users size={16}/> مدیریت اعضا</button>}<button className="logout-button" onClick={signOut}><LogOut size={16}/> خروج از حساب</button></section>}
 
       {tab === 'members' && isAdmin && <section className="glass content-panel"><div className="section-heading"><div><span className="eyebrow">اعضای گروه</span><h2><Users size={19}/> مدیریت اعضا</h2></div></div>{members.map(member => <div className="member-admin-row" key={member.id}><div className="member-avatar">{member.name.slice(0, 1)}</div>{memberEditingId === member.id ? <div className="member-edit"><input value={memberEditingName} onChange={event => setMemberEditingName(event.target.value)} placeholder="نام عضو"/><input value={memberEditingPhone} onChange={event => setMemberEditingPhone(event.target.value)} placeholder="شماره موبایل"/><button className="neon-button" onClick={() => saveMember(member.id)}>ذخیره</button><button className="logout-button" onClick={() => setMemberEditingId(null)}>لغو</button></div> : <><b>{member.name}</b><small>{member.role === 'admin' ? 'مدیر' : 'عضو'}</small><button className="neon-button secondary" onClick={() => { setMemberEditingId(member.id); setMemberEditingName(member.name); setMemberEditingPhone(member.phone); }}>ویرایش</button>{member.id !== current?.id && <button className="logout-button" onClick={() => deactivateMember(member.id)}>حذف از گروه</button>}</>}</div>)}</section>}
     </main>

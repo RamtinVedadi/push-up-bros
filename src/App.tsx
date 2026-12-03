@@ -193,7 +193,7 @@ function App() {
       workout.id = data.id;
       setEntries(old => [...old.filter(item => item.id !== workout.id), workout]);
       // Ask the server to notify the rest of the crew. Notification delivery is best-effort.
-      void supabase.functions.invoke('send-push', { body: { title: 'تمرین جدید در گروه', body: current.name + ' ' + fa(count) + ' شنا ثبت کرد 💪' } });
+      void supabase.functions.invoke('send-push', { body: { entry_id: data.id } }).catch(error => console.warn('Push notification failed:', error));
     } else setEntries(old => [workout, ...old]);
     setReps('۳۰'); setNote(''); setSaving(false); setTab('log');
     setNotice('تمرین با موفقیت ثبت شد؛ خسته نباشی! 💪');

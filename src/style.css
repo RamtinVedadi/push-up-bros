@@ -27,3 +27,15 @@
 .demo-fallback b{font-size:15px;color:#f2efff}
 .demo-fallback span{font-size:10px;color:#aaa7c5}
 .demo-fallback a{font-size:11px;color:var(--cyan);text-decoration:none;border:1px solid rgba(73,246,255,.28);background:rgba(73,246,255,.08);padding:9px 14px;border-radius:10px}
+
+
+/* Cleaner centered quick-count controls */
+.quick-reps{justify-content:center;align-items:center;gap:10px;margin:0 auto 18px;padding:4px 8px;max-width:430px}
+.quick-rep{min-width:48px;height:40px;padding:0 13px;border-radius:12px;border:1px solid rgba(157,114,255,.25);background:linear-gradient(145deg,rgba(157,114,255,.10),rgba(73,246,255,.045));color:#d8d2f5;font-size:12px;font-weight:700;box-shadow:0 3px 10px rgba(0,0,0,.12)}
+.quick-rep:hover{border-color:rgba(73,246,255,.5);background:rgba(73,246,255,.10);transform:translateY(-1px)}
+.quick-rep.active{border-color:rgba(73,246,255,.65);background:linear-gradient(135deg,rgba(73,246,255,.22),rgba(157,114,255,.16));color:#fff;box-shadow:0 0 15px rgba(73,246,255,.12)}
+.count-control input{direction:ltr;unicode-bidi:plaintext}
+.year-picker-label{display:flex;align-items:center;gap:9px;color:var(--muted);font-size:11px}
+.year-picker{width:100px;height:38px;border:1px solid var(--line);border-radius:9px;background:#101026;color:#fff;text-align:center;padding:6px;font:700 13px 'Vazirmatn',sans-serif;outline:none}
+.year-picker:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(73,246,255,.08)}
+@media(max-width:720px){.quick-reps{gap:7px;max-width:100%;padding:2px}.quick-rep{min-width:42px;height:38px;padding:0 10px}.year-picker{width:88px}}

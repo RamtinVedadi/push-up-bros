@@ -117,6 +117,12 @@ function App() {
     ...member,
     total: yearlyEntries.filter(item => item.user_id === member.id).reduce((sum, item) => sum + item.reps, 0)
   })).sort((a, b) => b.total - a.total), [members, yearlyEntries]);
+  const currentMonth = today().slice(0, 7);
+  const monthlyEntries = useMemo(() => entries.filter(item => item.date.startsWith(currentMonth)), [entries, currentMonth]);
+  const monthlyLeaderboard = useMemo(() => members.map(member => ({
+    ...member,
+    total: monthlyEntries.filter(item => item.user_id === member.id).reduce((sum, item) => sum + item.reps, 0)
+  })).sort((a, b) => b.total - a.total), [members, monthlyEntries]);
   const myEntries = entries.filter(item => item.user_id === current?.id);
   const myToday = myEntries.filter(item => item.date === today()).reduce((sum, item) => sum + item.reps, 0);
   const myYear = myEntries.filter(item => item.date.startsWith(year)).reduce((sum, item) => sum + item.reps, 0);
@@ -438,7 +444,16 @@ function App() {
         <p className="safety-footnote">اگر هنگام حرکت درد تیز یا غیرعادی احساس کردی، تمرین را متوقف کن. ابتدا حرکت‌های ساده‌تر را با فرم صحیح یاد بگیر و به‌تدریج سختی را افزایش بده.</p>
       </section>}
 
-      {tab === 'leaderboard' && <section className="glass content-panel"><div className="section-heading"><div><span className="eyebrow">رقابت دوستانه · رتبه‌بندی سالانه</span><h2><Trophy size={19}/> جدول رتبه‌بندی سالانه</h2></div><label className="year-picker-label">سال <select className="year-picker" value={year} onChange={event => setYear(event.target.value)}>{[2026, 2027, 2028, 2029, 2030].map(value => <option key={value} value={String(value)}>{fa(value)}</option>)}</select></label></div><div className="leaderboard-list">{leaderboard.map((member, index) => <div className={member.id === current?.id ? 'leader-item you' : 'leader-item'} key={member.id}><span className="leader-rank">{fa(index + 1)}</span><div className="member-avatar">{member.name.slice(0, 1)}</div><b>{member.name}{member.id === current?.id ? ' (شما)' : ''}</b><strong>{fa(member.total.toLocaleString())} <small>شنا در سال</small></strong></div>)}{leaderboard.length === 0 && <p className="empty-state">هنوز عضوی در جدول نیست.</p>}</div></section>}
+      {tab === 'leaderboard' && <>
+        <section className="glass content-panel">
+          <div className="section-heading"><div><span className="eyebrow">رقابت دوستانه · رتبه‌بندی سالانه</span><h2><Trophy size={19}/> جدول رتبه‌بندی سالانه</h2></div><label className="year-picker-label">سال <select className="year-picker" value={year} onChange={event => setYear(event.target.value)}>{[2026, 2027, 2028, 2029, 2030].map(value => <option key={value} value={String(value)}>{fa(value)}</option>)}</select></label></div>
+          <div className="leaderboard-list">{leaderboard.map((member, index) => <div className={member.id === current?.id ? 'leader-item you' : 'leader-item'} key={member.id}><span className="leader-rank">{fa(index + 1)}</span><div className="member-avatar">{member.name.slice(0, 1)}</div><b>{member.name}{member.id === current?.id ? ' (شما)' : ''}</b><strong>{fa(member.total.toLocaleString())} <small>شنا در سال</small></strong></div>)}{leaderboard.length === 0 && <p className="empty-state">هنوز عضوی در جدول نیست.</p>}</div>
+        </section>
+        <section className="glass content-panel">
+          <div className="section-heading"><div><span className="eyebrow">رقابت دوستانه · رتبه‌بندی ماهانه</span><h2><Trophy size={19}/> برترین‌های این ماه</h2></div><span className="status-tag">{fa(new Intl.DateTimeFormat('fa-IR-u-ca-persian', { month: 'long', timeZone: 'Asia/Tehran' }).format(new Date()))}</span></div>
+          <div className="leaderboard-list">{monthlyLeaderboard.map((member, index) => <div className={member.id === current?.id ? 'leader-item you' : 'leader-item'} key={member.id}><span className="leader-rank">{fa(index + 1)}</span><div className="member-avatar">{member.name.slice(0, 1)}</div><b>{member.name}{member.id === current?.id ? ' (شما)' : ''}</b><strong>{fa(member.total.toLocaleString())} <small>شنا در این ماه</small></strong></div>)}{monthlyLeaderboard.length === 0 && <p className="empty-state">هنوز تمرینی در این ماه ثبت نشده است.</p>}</div>
+        </section>
+      </>}
 
       {tab === 'profile' && <section className="glass content-panel"><div className="section-heading"><div><span className="eyebrow">حساب کاربری</span><h2><ShieldCheck size={19}/> تنظیمات و اعلان‌ها</h2></div></div><div className="profile-summary"><div className="member-avatar large">{current?.name.slice(0, 1)}</div><div><b>{current?.name}</b><small>{current?.phone || current?.id}</small></div></div><div className="setting-row"><div><b>اعلان‌های گروه</b><small>وقتی دوستانت تمرین ثبت می‌کنند اعلان بگیر</small></div><button className="neon-button" onClick={enableNotifications}><Bell size={16}/> فعال‌سازی</button></div><div className="setting-row"><div><b>نصب روی گوشی</b><small>{isInstalled ? "برنامه در حالت اپلیکیشن نصب شده است؛ از آیکون صفحه اصلی بازش کن" : "برای باز شدن بدون نوار مرورگر، برنامه را نصب کن"}</small></div><button className="neon-button secondary" onClick={installApp}><Smartphone size={16}/> {isInstalled ? "وضعیت نصب" : "نصب برنامه"}</button></div><div className="setting-row"><div><b>وضعیت سرویس اعلان</b><small>{firebaseReady ? 'Firebase آماده پیکربندی است' : 'نیازمند تنظیم کلیدهای Firebase در مخزن'}</small></div><span className="status-tag">{pushEnabled ? 'فعال' : 'تنظیم نشده'}</span></div>{isAdmin && <button className="neon-button secondary" onClick={() => setTab('members')}><Users size={16}/> مدیریت اعضا</button>}<button className="logout-button" onClick={signOut}><LogOut size={16}/> خروج از حساب</button></section>}
 

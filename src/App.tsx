@@ -22,7 +22,7 @@ const firebaseConfig = {
 };
 const vapidKey = import.meta.env.VITE_FIREBASE_VAPID_KEY as string | undefined;
 const firebaseReady = Object.values(firebaseConfig).every(Boolean) && Boolean(vapidKey);
-const firebaseApp = firebaseReady ? (getApps()[0] || initializeApp(firebaseConfig)) : null;
+const firebaseApp = firebaseReady ? (getApps()[0] || initializeApp(firebaseConfig as Parameters<typeof initializeApp>[0])) : null;
 
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const fa = (value: string | number) => String(value).replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
@@ -50,7 +50,7 @@ const types: PushType[] = [
 ];
 
 function App() {
-  const [current, setCurrent] = useState<Member | null>(null);
+  const [current, setCurrent] = useState<Member | null>(() => supabase ? null : { id: 'local-user', name: 'دوست', phone: '', role: 'admin' });
   const [members, setMembers] = useState<Member[]>([]);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [ready, setReady] = useState(!supabase);
@@ -233,7 +233,6 @@ function App() {
     {notice && <p className="notice error">{notice}</p>}
   </section></div>;
 
-  if (!supabase && !current) setCurrent({ id: 'local-user', name: 'دوست', phone: '', role: 'admin' });
 
   return <div className="app-shell" dir="rtl">
     <header className="app-header glass">

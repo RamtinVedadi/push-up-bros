@@ -87,7 +87,9 @@ function App() {
   const [entryDate, setEntryDate] = useState(today());
   const [note, setNote] = useState('');
   const [year, setYear] = useState(today().slice(0, 4));
-  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [authMode, setAuthMode] = useState<'signin' | 'signup' | 'reset' | 'recovery'>('signin');
+  const [recoveryMode, setRecoveryMode] = useState(false);
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [authName, setAuthName] = useState('');
   const [authPhone, setAuthPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -132,8 +134,12 @@ function App() {
       if (data.session?.user) await loadCurrentUser(data.session.user.id);
       if (alive) setReady(true);
     });
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.user) void loadCurrentUser(session.user.id);
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setRecoveryMode(true);
+        setAuthMode('recovery');
+        setCurrent(null);
+      } else if (session?.user) void loadCurrentUser(session.user.id);
       else { setCurrent(null); setMembers([]); setEntries([]); }
       setReady(true);
     });
@@ -196,15 +202,30 @@ function App() {
 
   async function authenticate() {
     if (!supabase) { setNotice('اتصال Supabase برای ورود و ثبت‌نام واقعی تنظیم نشده است.'); return; }
-    if (!email.trim() || password.length < 6) { setNotice('ایمیل و رمز عبور معتبر وارد کنید.'); return; }
+    if (!email.trim()) { setNotice('ایمیل خود را وارد کنید.'); return; }
+    if (authMode === 'reset') {
+      const redirectTo = new URL(import.meta.env.BASE_URL, window.location.origin).toString();
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo });
+      setNotice(error?.message || 'اگر این ایمیل در سامانه ثبت شده باشد، لینک بازیابی رمز عبور برای آن ارسال می‌شود. ایمیل خود را بررسی کنید.');
+      return;
+    }
+    if (password.length < 6) { setNotice('رمز عبور باید حداقل ۶ کاراکتر باشد.'); return; }
+    if (authMode === 'recovery') {
+      if (password !== confirmPassword) { setNotice('تکرار رمز عبور با رمز جدید مطابقت ندارد.'); return; }
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) { setNotice('تغییر رمز عبور انجام نشد: ' + error.message); return; }
+      setRecoveryMode(false); setConfirmPassword(''); setPassword('');
+      setNotice('رمز عبور با موفقیت تغییر کرد.');
+      return;
+    }
     if (authMode === 'signup') {
       const phone = normalizePhone(authPhone);
       if (!authName.trim()) { setNotice('نام خود را وارد کنید.'); return; }
       if (!phone) { setNotice('شماره موبایل را به شکل ۰۹۱۲۳۴۵۶۷۸۹ یا ۹۱۲۳۴۵۶۷۸۹ وارد کنید.'); return; }
-      const result = await supabase.auth.signUp({ email, password, options: { data: { display_name: authName.trim(), phone } } });
+      const result = await supabase.auth.signUp({ email: email.trim(), password, options: { data: { display_name: authName.trim(), phone } } });
       setNotice(result.error?.message || 'حساب ساخته شد. در صورت نیاز ایمیل خود را تأیید کنید.');
     } else {
-      const result = await supabase.auth.signInWithPassword({ email, password });
+      const result = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       setNotice(result.error?.message || 'ورود انجام شد.');
     }
   }
@@ -298,15 +319,18 @@ function App() {
   async function signOut() { if (supabase) await supabase.auth.signOut(); setCurrent(null); setTab('log'); }
 
   if (!ready) return <div className="loading-screen">در حال آماده‌سازی گروه…</div>;
-  if (supabase && !current) return <div className="auth-screen"><section className="glass auth-card">
+  if (supabase && (!current || recoveryMode)) return <div className="auth-screen"><section className="glass auth-card">
     <div className="brand-mark"><Dumbbell size={23}/></div>
     <div className="eyebrow">به جمع دوستانت بپیوند</div><h1>Push-up Bros</h1>
-    <p>{authMode === 'signup' ? 'حساب بساز و به چالش گروهی ملحق شو.' : 'برای ثبت تمرین و دیدن رقابت گروه وارد شو.'}</p>
+    <p>{authMode === 'signup' ? 'حساب بساز و به چالش گروهی ملحق شو.' : authMode === 'reset' ? 'ایمیل حساب خود را وارد کن تا لینک بازیابی رمز برایت ارسال شود.' : authMode === 'recovery' ? 'یک رمز عبور جدید و امن برای حسابت انتخاب کن.' : 'برای ثبت تمرین و دیدن رقابت گروه وارد شو.'}</p>
     {authMode === 'signup' && <><label>نام نمایشی<input value={authName} onChange={event => setAuthName(event.target.value)} placeholder="نام شما"/></label><label>شماره موبایل<div className="phone-input"><span>+98</span><input value={authPhone} onChange={event => setAuthPhone(event.target.value.replace(/[^0-9۰-۹٠-٩+]/g, ''))} placeholder="۰۹۱۲۳۴۵۶۷۸۹"/></div></label></>}
-    <label>ایمیل<input type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="name@example.com"/></label>
-    <label>رمز عبور<input type="password" value={password} onChange={event => setPassword(event.target.value)} placeholder="حداقل ۶ کاراکتر"/></label>
-    <button className="neon-button full" onClick={authenticate}>{authMode === 'signup' ? 'ایجاد حساب' : 'ورود به حساب'}</button>
-    <button className="link-button" onClick={() => setAuthMode(authMode === 'signup' ? 'signin' : 'signup')}>{authMode === 'signup' ? 'حساب دارید؟ وارد شوید' : 'حساب ندارید؟ ثبت‌نام کنید'}</button>
+    <label>ایمیل<input type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="name@example.com" autoComplete="email"/></label>
+    {(authMode === 'signin' || authMode === 'signup' || authMode === 'recovery') && <label>{authMode === 'recovery' ? 'رمز عبور جدید' : 'رمز عبور'}<input type="password" value={password} onChange={event => setPassword(event.target.value)} placeholder="حداقل ۶ کاراکتر" autoComplete={authMode === 'recovery' ? 'new-password' : 'current-password'}/></label>}
+    {authMode === 'recovery' && <label>تکرار رمز عبور جدید<input type="password" value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} placeholder="رمز عبور جدید را تکرار کن" autoComplete="new-password"/></label>}
+    <button className="neon-button full" onClick={authenticate}>{authMode === 'signup' ? 'ایجاد حساب' : authMode === 'reset' ? 'ارسال لینک بازیابی' : authMode === 'recovery' ? 'ذخیره رمز عبور جدید' : 'ورود به حساب'}</button>
+    {authMode === 'signin' && <button className="link-button" onClick={() => { setNotice(''); setAuthMode('reset'); }}>رمز عبور را فراموش کرده‌اید؟</button>}
+    {(authMode === 'signup' || authMode === 'signin') && <button className="link-button" onClick={() => { setNotice(''); setAuthMode(authMode === 'signup' ? 'signin' : 'signup'); }}>{authMode === 'signup' ? 'حساب دارید؟ وارد شوید' : 'حساب ندارید؟ ثبت‌نام کنید'}</button>}
+    {(authMode === 'reset' || authMode === 'recovery') && <button className="link-button" onClick={() => { setNotice(''); setPassword(''); setConfirmPassword(''); setRecoveryMode(false); setAuthMode('signin'); }}>بازگشت به ورود</button>}
     {notice && <p className="notice error">{notice}</p>}
   </section></div>;
 

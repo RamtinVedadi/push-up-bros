@@ -226,7 +226,7 @@ function App() {
     try {
       const permission = await Notification.requestPermission();
       if (permission !== 'granted') { setNotice('اجازه ارسال اعلان داده نشد.'); return; }
-      const swUrl = new URL(import.meta.env.BASE_URL + 'firebase-messaging-sw.js', window.location.origin);
+      const swUrl = new URL(import.meta.env.BASE_URL + 'fcm/firebase-messaging-sw.js', window.location.origin);
       Object.entries(firebaseConfig).forEach(([key, value]) => swUrl.searchParams.set(key, value || ''));
       const registration = await navigator.serviceWorker.register(swUrl.toString());
       const token = await getToken(getMessaging(firebaseApp), { vapidKey, serviceWorkerRegistration: registration });

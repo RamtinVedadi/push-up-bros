@@ -283,7 +283,7 @@ function App() {
           <label className="big-count-label">تعداد کل شنا</label>
           <div className="count-control"><button aria-label="کاهش تعداد" onClick={() => setReps(String(Math.max(1, (Number(latin(reps)) || 1) - 1)))}>−</button><input aria-label="تعداد شنا" inputMode="numeric" value={fa(reps)} onChange={event => setReps(latin(event.target.value).replace(/\D/g, ''))}/><button aria-label="افزایش تعداد" onClick={() => setReps(String(Math.min(5000, (Number(latin(reps)) || 0) + 1)))}>+</button></div>
           <div className="quick-reps" aria-label="انتخاب سریع تعداد شنا">
-            {[5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60].map(value => (
+            {[20, 25, 30, 35, 45, 50, 60].map(value => (
               <button key={value} type="button" className={Number(latin(reps)) === value ? 'quick-rep active' : 'quick-rep'} onClick={() => setReps(String(value))}>{fa(value)}</button>
             ))}
           </div>

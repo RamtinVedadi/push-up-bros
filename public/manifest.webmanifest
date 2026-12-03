@@ -1,0 +1,21 @@
+{
+  "name": "Push-up Bros",
+  "short_name": "Push-up Bros",
+  "description": "ثبت تمرین شنا و رقابت دوستانه",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "/push-up-bros/",
+  "scope": "/push-up-bros/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#080916",
+  "theme_color": "#080916",
+  "icons": [
+    {
+      "src": "/push-up-bros/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

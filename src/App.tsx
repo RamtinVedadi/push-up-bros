@@ -70,6 +70,9 @@ function App() {
   const [installPrompt, setInstallPrompt] = useState<any>(null);
   const [pushEnabled, setPushEnabled] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [memberEditingId, setMemberEditingId] = useState<string | null>(null);
+  const [memberEditingName, setMemberEditingName] = useState('');
+  const [memberEditingPhone, setMemberEditingPhone] = useState('');
 
   const isAdmin = current?.role === 'admin';
   const monthlyEntries = useMemo(() => entries.filter(item => item.date.startsWith(month)), [entries, month]);
@@ -191,6 +194,30 @@ function App() {
     setNotice('تمرین با موفقیت ثبت شد؛ خسته نباشی! 💪');
   }
 
+
+  async function saveMember(memberId: string) {
+    const name = memberEditingName.trim();
+    const phone = normalizePhone(memberEditingPhone);
+    if (!name || !phone) { setNotice('نام و شماره موبایل معتبر وارد کنید.'); return; }
+    if (members.some(member => member.id !== memberId && member.phone === phone)) { setNotice('این شماره موبایل قبلاً برای عضو دیگری ثبت شده است.'); return; }
+    if (!supabase) return;
+    const { error } = await supabase.from('profiles').update({ display_name: name, phone }).eq('id', memberId);
+    if (error) { setNotice('به‌روزرسانی عضو ناموفق بود: ' + error.message); return; }
+    setMembers(old => old.map(member => member.id === memberId ? { ...member, name, phone } : member));
+    if (current?.id === memberId) setCurrent({ ...current, name, phone });
+    setMemberEditingId(null);
+    setNotice('اطلاعات عضو به‌روزرسانی شد.');
+  }
+
+  async function deactivateMember(memberId: string) {
+    if (!supabase || !isAdmin || memberId === current?.id) return;
+    if (!window.confirm('این عضو از فهرست فعال گروه حذف شود؟ سابقه تمرین او حفظ می‌شود.')) return;
+    const { error } = await supabase.from('profiles').update({ is_active: false }).eq('id', memberId);
+    if (error) { setNotice('حذف عضو ناموفق بود: ' + error.message); return; }
+    setMembers(old => old.filter(member => member.id !== memberId));
+    setNotice('عضو از گروه فعال حذف شد.');
+  }
+
   async function enableNotifications() {
     if (!firebaseApp || !supabase || !current || !vapidKey) {
       setNotice('برای فعال‌سازی اعلان، تنظیمات Firebase و کلید VAPID را در تنظیمات مخزن وارد کنید.');
@@ -260,6 +287,9 @@ function App() {
         </aside>
       </section>}
 
+
+      {tab === 'log' && <section className="glass recent-panel"><div className="section-heading"><div><span className="eyebrow">فعالیت گروه</span><h2><Activity size={19}/> آخرین تمرین‌ها</h2></div></div>{entries.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6).map(entry => <div className="leader-item" key={entry.id}><div className="member-avatar">{members.find(member => member.id === entry.user_id)?.name.slice(0, 1) || '؟'}</div><b>{members.find(member => member.id === entry.user_id)?.name || 'عضو گروه'}</b><small>{types.find(type => type.id === entry.exercise_type)?.name || 'شنا'}</small><strong>{fa(entry.reps)} <small>تکرار</small></strong></div>)}{entries.length === 0 && <p className="empty-state">هنوز تمرینی ثبت نشده است.</p>}</section>}
+
       {tab === 'learn' && <section className="glass content-panel"><div className="section-heading"><div><span className="eyebrow">آموزش حرکت‌ها</span><h2><BookOpen size={19}/> کتابخانه شنا</h2></div></div>
         <div className="learning-layout"><div className="type-list">{types.map(type => <button key={type.id} className={selectedLearn === type.id ? 'type-option active' : 'type-option'} onClick={() => setSelectedLearn(type.id)}><span>{type.name}</span><small>{type.level}</small></button>)}</div>
           <article className="type-detail"><div className="demo-stage"><div className="demo-figure"><div className="figure-head"/><div className="figure-body"/><div className="figure-arm left"/><div className="figure-arm right"/><div className="figure-leg left"/><div className="figure-leg right"/></div><span>نمایش شماتیک حرکت</span></div>
@@ -272,7 +302,7 @@ function App() {
 
       {tab === 'profile' && <section className="glass content-panel"><div className="section-heading"><div><span className="eyebrow">حساب کاربری</span><h2><ShieldCheck size={19}/> تنظیمات و اعلان‌ها</h2></div></div><div className="profile-summary"><div className="member-avatar large">{current?.name.slice(0, 1)}</div><div><b>{current?.name}</b><small>{current?.phone || current?.id}</small></div></div><div className="setting-row"><div><b>اعلان‌های گروه</b><small>وقتی دوستانت تمرین ثبت می‌کنند اعلان بگیر</small></div><button className="neon-button" onClick={enableNotifications}><Bell size={16}/> فعال‌سازی</button></div><div className="setting-row"><div><b>نصب روی گوشی</b><small>دسترسی سریع از صفحه اصلی موبایل</small></div><button className="neon-button secondary" onClick={installApp}><Smartphone size={16}/> نصب برنامه</button></div><div className="setting-row"><div><b>وضعیت سرویس اعلان</b><small>{firebaseReady ? 'Firebase آماده پیکربندی است' : 'نیازمند تنظیم کلیدهای Firebase در مخزن'}</small></div><span className="status-tag">{pushEnabled ? 'فعال' : 'تنظیم نشده'}</span></div>{isAdmin && <button className="neon-button secondary" onClick={() => setTab('members')}><Users size={16}/> مدیریت اعضا</button>}<button className="logout-button" onClick={signOut}><LogOut size={16}/> خروج از حساب</button></section>}
 
-      {tab === 'members' && <section className="glass content-panel"><div className="section-heading"><div><span className="eyebrow">اعضای گروه</span><h2><Users size={19}/> مدیریت اعضا</h2></div></div>{members.map(member => <div className="leader-item" key={member.id}><div className="member-avatar">{member.name.slice(0, 1)}</div><b>{member.name}</b><small>{member.role === 'admin' ? 'مدیر' : 'عضو'}</small></div>)}</section>}
+      {tab === 'members' && isAdmin && <section className="glass content-panel"><div className="section-heading"><div><span className="eyebrow">اعضای گروه</span><h2><Users size={19}/> مدیریت اعضا</h2></div></div>{members.map(member => <div className="member-admin-row" key={member.id}><div className="member-avatar">{member.name.slice(0, 1)}</div>{memberEditingId === member.id ? <div className="member-edit"><input value={memberEditingName} onChange={event => setMemberEditingName(event.target.value)} placeholder="نام عضو"/><input value={memberEditingPhone} onChange={event => setMemberEditingPhone(event.target.value)} placeholder="شماره موبایل"/><button className="neon-button" onClick={() => saveMember(member.id)}>ذخیره</button><button className="logout-button" onClick={() => setMemberEditingId(null)}>لغو</button></div> : <><b>{member.name}</b><small>{member.role === 'admin' ? 'مدیر' : 'عضو'}</small><button className="neon-button secondary" onClick={() => { setMemberEditingId(member.id); setMemberEditingName(member.name); setMemberEditingPhone(member.phone); }}>ویرایش</button>{member.id !== current?.id && <button className="logout-button" onClick={() => deactivateMember(member.id)}>حذف از گروه</button>}</>}</div>)}</section>}
     </main>
     <nav className="bottom-nav"><button className={tab === 'log' ? 'active' : ''} onClick={() => setTab('log')}><Plus/><span>ثبت تمرین</span></button><button className={tab === 'learn' ? 'active' : ''} onClick={() => setTab('learn')}><BookOpen/><span>آموزش</span></button><button className={tab === 'leaderboard' ? 'active' : ''} onClick={() => setTab('leaderboard')}><Trophy/><span>رتبه‌بندی</span></button><button className={tab === 'profile' || tab === 'members' ? 'active' : ''} onClick={() => setTab('profile')}><Users/><span>حساب من</span></button></nav>
     {notice && <div className="toast" role="status">{notice}<button onClick={() => setNotice('')}><X size={16}/></button></div>}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type TouchEvent as ReactTouchEvent } from 'react';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import DatePicker from 'react-multi-date-picker';
 import persian from 'react-date-object/calendars/persian';
@@ -121,7 +121,7 @@ function App() {
 
   const isAdmin = current?.role === 'admin';
   const swipeTabs = ['log', 'leaderboard', 'learn', 'profile'] as const;
-  function handleSwipeStart(event: React.TouchEvent<HTMLElement>) {
+  function handleSwipeStart(event: ReactTouchEvent<HTMLElement>) {
     if (!window.matchMedia('(max-width: 720px)').matches) return;
     const target = event.target;
     if (target instanceof Element && target.closest('input, textarea, select, button, a, .type-list, .recent-workouts-list, [data-no-swipe]')) {

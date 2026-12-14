@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import DatePicker from 'react-multi-date-picker';
 import persian from 'react-date-object/calendars/persian';
@@ -82,6 +82,7 @@ function App() {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [ready, setReady] = useState(!supabase);
   const [tab, setTab] = useState<'log' | 'learn' | 'leaderboard' | 'profile' | 'members'>('log');
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const [reps, setReps] = useState('۳۰');
   const [exerciseType, setExerciseType] = useState('standard');
   const [entryDate, setEntryDate] = useState(today());
@@ -119,6 +120,30 @@ function App() {
   const [memberEditingPhone, setMemberEditingPhone] = useState('');
 
   const isAdmin = current?.role === 'admin';
+  const swipeTabs = ['log', 'leaderboard', 'learn', 'profile'] as const;
+  function handleSwipeStart(event: React.TouchEvent<HTMLElement>) {
+    if (!window.matchMedia('(max-width: 720px)').matches) return;
+    const target = event.target;
+    if (target instanceof Element && target.closest('input, textarea, select, button, a, .type-list, .recent-workouts-list, [data-no-swipe]')) {
+      touchStartRef.current = null;
+      return;
+    }
+    const touch = event.touches[0];
+    touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+  }
+  function handleSwipeEnd(event: React.TouchEvent<HTMLElement>) {
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    if (!start || !window.matchMedia('(max-width: 720px)').matches) return;
+    const touch = event.changedTouches[0];
+    const deltaX = touch.clientX - start.x;
+    const deltaY = touch.clientY - start.y;
+    if (Math.abs(deltaX) < 55 || Math.abs(deltaX) < Math.abs(deltaY) * 1.25) return;
+    const currentIndex = swipeTabs.indexOf(tab === 'members' ? 'profile' : tab);
+    if (currentIndex < 0) return;
+    const nextIndex = Math.max(0, Math.min(swipeTabs.length - 1, currentIndex + (deltaX < 0 ? 1 : -1)));
+    if (nextIndex !== currentIndex) setTab(swipeTabs[nextIndex]);
+  }
   const yearlyEntries = useMemo(() => entries.filter(item => item.date.startsWith(year)), [entries, year]);
   const leaderboard = useMemo(() => members.map(member => ({
     ...member,
@@ -405,7 +430,7 @@ function App() {
       <div className="brand-lockup"><div className="brand-mark"><Dumbbell size={21}/></div><div><b>Push-up Bros</b><small>قوی‌تر در کنار هم</small></div></div>
       <div className="header-actions"><span className="live-status"><i/> گروه فعال</span>{!isInstalled && <button className="icon-action" onClick={installApp} title="نصب برنامه"><Download size={18}/></button>}<button className="icon-action" onClick={enableNotifications} title="فعال‌سازی اعلان"><Bell size={18}/></button></div>
     </header>
-    <main className="main-content">
+    <main className="main-content" onTouchStart={handleSwipeStart} onTouchEnd={handleSwipeEnd}>
       <section className="welcome-strip"><div><div className="eyebrow"><Zap size={13}/> چالش امروز</div><h1>سلام {current?.name || 'دوست'}! <span>آماده‌ای؟</span></h1><p>هر تکرار، یک قدم به هدف نزدیک‌ترت می‌کند.</p></div><div className="today-counter"><Flame size={18}/><b>{fa(myToday)}</b><small>شنا امروز</small></div></section>
 
       {tab === 'log' && <section className="workout-layout">

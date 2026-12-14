@@ -102,6 +102,13 @@ function App() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [notice, setNotice] = useState('');
+
+  // Automatically dismiss in-app notifications after 10 seconds.
+  useEffect(() => {
+    if (!notice) return;
+    const timeoutId = window.setTimeout(() => setNotice(''), 10_000);
+    return () => window.clearTimeout(timeoutId);
+  }, [notice]);
   const [selectedLearn, setSelectedLearn] = useState('standard');
   const [installPrompt, setInstallPrompt] = useState<any>(null);
   const [isInstalled, setIsInstalled] = useState(() => window.matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true);

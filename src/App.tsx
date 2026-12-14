@@ -121,6 +121,10 @@ function App() {
 
   const isAdmin = current?.role === 'admin';
   const swipeTabs = ['log', 'leaderboard', 'learn', 'profile'] as const;
+  const swipeTabLabels = ['ثبت تمرین', 'رتبه‌بندی', 'آموزش', 'حساب من'];
+  const visibleSwipeIndex = swipeTabs.indexOf(tab === 'members' ? 'profile' : tab);
+  const nextSwipeLabel = swipeTabLabels[Math.min(visibleSwipeIndex + 1, swipeTabLabels.length - 1)];
+  const previousSwipeLabel = swipeTabLabels[Math.max(visibleSwipeIndex - 1, 0)];
   function handleSwipeStart(event: ReactTouchEvent<HTMLElement>) {
     if (!window.matchMedia('(max-width: 720px)').matches) return;
     const target = event.target;
@@ -131,7 +135,7 @@ function App() {
     const touch = event.touches[0];
     touchStartRef.current = { x: touch.clientX, y: touch.clientY };
   }
-  function handleSwipeEnd(event: React.TouchEvent<HTMLElement>) {
+  function handleSwipeEnd(event: ReactTouchEvent<HTMLElement>) {
     const start = touchStartRef.current;
     touchStartRef.current = null;
     if (!start || !window.matchMedia('(max-width: 720px)').matches) return;
@@ -141,7 +145,7 @@ function App() {
     if (Math.abs(deltaX) < 55 || Math.abs(deltaX) < Math.abs(deltaY) * 1.25) return;
     const currentIndex = swipeTabs.indexOf(tab === 'members' ? 'profile' : tab);
     if (currentIndex < 0) return;
-    const nextIndex = Math.max(0, Math.min(swipeTabs.length - 1, currentIndex + (deltaX < 0 ? 1 : -1)));
+    const nextIndex = Math.max(0, Math.min(swipeTabs.length - 1, currentIndex + (deltaX > 0 ? 1 : -1)));
     if (nextIndex !== currentIndex) setTab(swipeTabs[nextIndex]);
   }
   const yearlyEntries = useMemo(() => entries.filter(item => item.date.startsWith(year)), [entries, year]);
@@ -430,8 +434,13 @@ function App() {
       <div className="brand-lockup"><div className="brand-mark"><Dumbbell size={21}/></div><div><b>Push-up Bros</b><small>قوی‌تر در کنار هم</small></div></div>
       <div className="header-actions"><span className="live-status"><i/> گروه فعال</span>{!isInstalled && <button className="icon-action" onClick={installApp} title="نصب برنامه"><Download size={18}/></button>}<button className="icon-action" onClick={enableNotifications} title="فعال‌سازی اعلان"><Bell size={18}/></button></div>
     </header>
-    <main className="main-content" onTouchStart={handleSwipeStart} onTouchEnd={handleSwipeEnd}>
+    <main key={tab} className="main-content page-transition" onTouchStart={handleSwipeStart} onTouchEnd={handleSwipeEnd}>
       <section className="welcome-strip"><div><div className="eyebrow"><Zap size={13}/> چالش امروز</div><h1>سلام {current?.name || 'دوست'}! <span>آماده‌ای؟</span></h1><p>هر تکرار، یک قدم به هدف نزدیک‌ترت می‌کند.</p></div><div className="today-counter"><Flame size={18}/><b>{fa(myToday)}</b><small>شنا امروز</small></div></section>
+      <div className="swipe-guide" aria-label="برای جابه‌جایی بین بخش‌ها به راست یا چپ بکشید">
+        <span className="swipe-guide-motion" aria-hidden="true">↔</span>
+        <div><b>بین بخش‌ها راحت جابه‌جا شو</b><small>به راست بکش: {nextSwipeLabel}{visibleSwipeIndex > 0 ? ' · به چپ بکش: ' + previousSwipeLabel : ' · برای برگشت از بخش بعدی به چپ بکش'}</small></div>
+        <span className="swipe-guide-tag">ویژه موبایل</span>
+      </div>
 
       {tab === 'log' && <section className="workout-layout">
         <div className="glass workout-card">

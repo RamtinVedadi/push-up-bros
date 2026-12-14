@@ -123,7 +123,7 @@ function App() {
   const swipeTabs = ['log', 'leaderboard', 'learn', 'profile'] as const;
   const swipeTabLabels = ['ثبت تمرین', 'رتبه‌بندی', 'آموزش', 'حساب من'];
   const visibleSwipeIndex = swipeTabs.indexOf(tab === 'members' ? 'profile' : tab);
-  const nextSwipeLabel = swipeTabLabels[Math.min(visibleSwipeIndex + 1, swipeTabLabels.length - 1)];
+  const nextSwipeLabel = visibleSwipeIndex < swipeTabLabels.length - 1 ? swipeTabLabels[visibleSwipeIndex + 1] : 'پایان بخش‌ها';
   const previousSwipeLabel = swipeTabLabels[Math.max(visibleSwipeIndex - 1, 0)];
   function handleSwipeStart(event: ReactTouchEvent<HTMLElement>) {
     if (!window.matchMedia('(max-width: 720px)').matches) return;

@@ -272,7 +272,7 @@ function App() {
         ]).then(([profileResult, entryResult]) => {
           if (!active) return;
           if (profileResult.data) setMembers(old => mergeMembers(old, profileResult.data!.map((row: any) => ({ id: row.id, name: row.display_name, phone: row.phone || '', role: row.role }))));
-          if (entryResult.data) setEntries(old => mergeEntries(old, entryResult.data!.map((row: any) => ({ id: row.id, user_id: row.user_id, date: row.entry_date, reps: row.reps, sets: row.sets || 1, note: row.note || '', exercise_type: row.exercise_type || 'standard' }))));
+          if (entryResult.data) setEntries(old => mergeEntries(old, entryResult.data!.map((row: any) => ({ id: row.id, user_id: row.user_id, date: row.entry_date, reps: row.reps, sets: row.sets || 1, note: row.note || '', exercise_type: row.exercise_type || 'standard', session_id: row.session_id || null, created_at: row.created_at }))));
         });
       });
     return () => { active = false; void supabase.removeChannel(channel); };

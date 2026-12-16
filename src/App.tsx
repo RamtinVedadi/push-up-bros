@@ -5,11 +5,11 @@ import persian from 'react-date-object/calendars/persian';
 import persian_fa from 'react-date-object/locales/persian_fa';
 import { initializeApp, getApps, type FirebaseOptions } from 'firebase/app';
 import { getMessaging, getToken, onMessage, isSupported } from 'firebase/messaging';
-import { Activity, Bell, BookOpen, Check, ChevronDown, Dumbbell, Flame, LogOut, Plus, ShieldCheck, Trophy, Users, X, Zap, Download, Smartphone } from 'lucide-react';
+import { Activity, Bell, BookOpen, Check, ChevronDown, Dumbbell, Flame, History, LogOut, Play, Plus, RotateCcw, ShieldCheck, Timer, Trophy, Users, X, Zap, Download, Smartphone } from 'lucide-react';
 
 type Role = 'admin' | 'member';
 type Member = { id: string; name: string; phone: string; role: Role };
-type Entry = { id: string; user_id: string; date: string; reps: number; sets: number; note: string; exercise_type: string };
+type Entry = { id: string; user_id: string; date: string; reps: number; sets: number; note: string; exercise_type: string; session_id?: string | null; created_at?: string };
 type PushType = { id: string; name: string; level: string; description: string; muscles: string; cue: string; warning: string; demo: string; videoId?: string; gif?: string };
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
@@ -81,7 +81,16 @@ function App() {
   const [members, setMembers] = useState<Member[]>([]);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [ready, setReady] = useState(!supabase);
-  const [tab, setTab] = useState<'log' | 'learn' | 'leaderboard' | 'profile' | 'members'>('log');
+  const [tab, setTab] = useState<'log' | 'workout' | 'history' | 'learn' | 'leaderboard' | 'profile' | 'members'>('log');
+  const [workoutExercise, setWorkoutExercise] = useState('standard');
+  const [workoutSets, setWorkoutSets] = useState(3);
+  const [workoutReps, setWorkoutReps] = useState('15');
+  const [restDuration, setRestDuration] = useState(90);
+  const [completedSets, setCompletedSets] = useState(0);
+  const [restRemaining, setRestRemaining] = useState(0);
+  const [workoutStartedAt, setWorkoutStartedAt] = useState<number | null>(null);
+  const [workoutNote, setWorkoutNote] = useState('');
+  const [workoutSaving, setWorkoutSaving] = useState(false);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const [reps, setReps] = useState('۳۰');
   const [exerciseType, setExerciseType] = useState('standard');
@@ -120,8 +129,8 @@ function App() {
   const [memberEditingPhone, setMemberEditingPhone] = useState('');
 
   const isAdmin = current?.role === 'admin';
-  const swipeTabs = ['log', 'leaderboard', 'learn', 'profile'] as const;
-  const swipeTabLabels = ['ثبت تمرین', 'رتبه‌بندی', 'آموزش', 'حساب من'];
+  const swipeTabs = ['log', 'workout', 'history', 'leaderboard', 'learn', 'profile'] as const;
+  const swipeTabLabels = ['ثبت سریع', 'تمرین', 'سوابق', 'رتبه‌بندی', 'آموزش', 'حساب من'];
   const visibleSwipeIndex = swipeTabs.indexOf(tab === 'members' ? 'profile' : tab);
   const nextSwipeLabel = visibleSwipeIndex < swipeTabLabels.length - 1 ? swipeTabLabels[visibleSwipeIndex + 1] : 'پایان بخش‌ها';
   const previousSwipeLabel = swipeTabLabels[Math.max(visibleSwipeIndex - 1, 0)];
@@ -162,8 +171,33 @@ function App() {
   const myEntries = entries.filter(item => item.user_id === current?.id);
   const myToday = myEntries.filter(item => item.date === today()).reduce((sum, item) => sum + item.reps, 0);
   const myYear = myEntries.filter(item => item.date.startsWith(year)).reduce((sum, item) => sum + item.reps, 0);
+  const historyItems = useMemo(() => {
+    const groups = new Map<string, { id: string; date: string; reps: number; sets: number; exercise_type: string; note: string; created_at: string; session_id: string | null }>();
+    myEntries.forEach(entry => {
+      const key = entry.session_id || `entry:${entry.id}`;
+      const existing = groups.get(key);
+      if (existing) { existing.reps += entry.reps; existing.sets += 1; }
+      else groups.set(key, {
+        id: key, date: entry.date, reps: entry.reps, sets: 1,
+        exercise_type: entry.exercise_type, note: entry.note,
+        created_at: entry.created_at || entry.date, session_id: entry.session_id || null
+      });
+    });
+    return [...groups.values()].sort((a,b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at));
+  }, [entries, current?.id]);
+  const bestSession = historyItems.reduce((best,item) => !best || item.reps > best.reps ? item : best, null as (typeof historyItems[number] | null));
+  const dailyRecords = new Map<string,number>();
+  myEntries.forEach(item => dailyRecords.set(item.date,(dailyRecords.get(item.date)||0)+item.reps));
+  const bestDay = [...dailyRecords.entries()].reduce((best,item) => !best || item[1] > best[1] ? item : best, null as [string,number] | null);
+  const currentMonthTotal = myEntries.filter(item => item.date.startsWith(today().slice(0,7))).reduce((sum,item) => sum+item.reps,0);
   const selectedType = types.find(item => item.id === exerciseType) || types[0];
   const learnType = types.find(item => item.id === selectedLearn) || types[0];
+
+  useEffect(() => {
+    if (restRemaining <= 0) return;
+    const timeoutId = window.setTimeout(() => setRestRemaining(value => Math.max(0,value-1)),1000);
+    return () => window.clearTimeout(timeoutId);
+  }, [restRemaining]);
 
   useEffect(() => {
     const handler = (event: Event) => { event.preventDefault(); setInstallPrompt(event); };
@@ -224,7 +258,7 @@ function App() {
         if (payload.eventType === 'DELETE') setEntries(old => old.filter(item => item.id !== (payload.old as any).id));
         else {
           const row = payload.new as any;
-          const item: Entry = { id: row.id, user_id: row.user_id, date: row.entry_date, reps: row.reps, sets: row.sets || 1, note: row.note || '', exercise_type: row.exercise_type || 'standard' };
+          const item: Entry = { id: row.id, user_id: row.user_id, date: row.entry_date, reps: row.reps, sets: row.sets || 1, note: row.note || '', exercise_type: row.exercise_type || 'standard', session_id: row.session_id || null, created_at: row.created_at };
           setEntries(old => [...old.filter(entry => entry.id !== item.id), item]);
         }
       })
@@ -313,6 +347,68 @@ function App() {
     setNotice('تمرین با موفقیت ثبت شد؛ خسته نباشی! 💪');
   }
 
+
+  function startInteractiveWorkout() {
+    const targetReps = Number.parseInt(latin(workoutReps),10);
+    if (!Number.isInteger(workoutSets) || workoutSets < 1 || workoutSets > 20) { setNotice('تعداد ست باید بین ۱ تا ۲۰ باشد.'); return; }
+    if (!Number.isInteger(targetReps) || targetReps < 1 || targetReps > 500) { setNotice('تعداد تکرار هر ست باید بین ۱ تا ۵۰۰ باشد.'); return; }
+    setCompletedSets(0); setRestRemaining(0); setWorkoutStartedAt(Date.now()); setTab('workout');
+  }
+
+  function completeWorkoutSet() {
+    if (!workoutStartedAt || restRemaining > 0 || completedSets >= workoutSets) return;
+    const nextCompleted = completedSets + 1;
+    setCompletedSets(nextCompleted);
+    setRestRemaining(nextCompleted < workoutSets ? restDuration : 0);
+    if (nextCompleted === workoutSets) setNotice('همه ست‌ها تکمیل شد؛ تمرینت را ذخیره کن. 💪');
+  }
+
+  async function finishInteractiveWorkout() {
+    if (!current || !workoutStartedAt || completedSets < 1 || workoutSaving) return;
+    const targetReps = Number.parseInt(latin(workoutReps),10);
+    const sessionId = crypto.randomUUID();
+    const entryDate = today();
+    const completedAt = new Date().toISOString();
+    const rows = Array.from({length:completedSets},() => ({
+      user_id:current.id, entry_date:entryDate, reps:targetReps, sets:1,
+      note:workoutNote.trim(), exercise_type:workoutExercise, session_id:sessionId
+    }));
+    setWorkoutSaving(true);
+    if (supabase) {
+      const {error:sessionError} = await supabase.from('workout_sessions').insert({
+        id:sessionId,user_id:current.id,entry_date:entryDate,exercise_type:workoutExercise,
+        started_at:new Date(workoutStartedAt).toISOString(),completed_at:completedAt,
+        status:'completed',note:workoutNote.trim()
+      });
+      if(sessionError){setWorkoutSaving(false);setNotice('ذخیره جلسه تمرین ناموفق بود: '+sessionError.message);return;}
+      const {data,error} = await supabase.from('pushup_entries').insert(rows).select();
+      if(error || !data){
+        await supabase.from('workout_sessions').delete().eq('id',sessionId);
+        setWorkoutSaving(false);setNotice('ذخیره ست‌های تمرین ناموفق بود: '+(error?.message||'خطای نامشخص'));return;
+      }
+      const saved:Entry[] = data.map((row:any)=>({
+        id:row.id,user_id:row.user_id,date:row.entry_date,reps:row.reps,sets:row.sets||1,
+        note:row.note||'',exercise_type:row.exercise_type||workoutExercise,
+        session_id:row.session_id||sessionId,created_at:row.created_at
+      }));
+      setEntries(old=>mergeEntries(old,saved));
+      void supabase.functions.invoke('send-push',{body:{entry_id:data[0].id}})
+        .catch(error=>console.warn('Push notification failed:',error));
+    } else {
+      const saved:Entry[]=rows.map(row=>({
+        id:crypto.randomUUID(),user_id:row.user_id,date:row.entry_date,reps:row.reps,
+        sets:1,note:row.note,exercise_type:row.exercise_type,session_id:sessionId,created_at:completedAt
+      }));
+      setEntries(old=>mergeEntries(old,saved));
+    }
+    setWorkoutStartedAt(null);setCompletedSets(0);setRestRemaining(0);setWorkoutNote('');
+    setWorkoutSaving(false);setTab('history');setNotice('تمرین با موفقیت ذخیره شد؛ خسته نباشی! 💪');
+  }
+
+  function resetInteractiveWorkout() {
+    if(completedSets>0 && !window.confirm('تمرین نیمه‌کاره حذف شود؟ ست‌های تکمیل‌شده ذخیره نخواهند شد.')) return;
+    setWorkoutStartedAt(null);setCompletedSets(0);setRestRemaining(0);setTab('workout');
+  }
 
   async function saveMember(memberId: string) {
     const name = memberEditingName.trim();
@@ -457,6 +553,7 @@ function App() {
           <label className="form-label">تاریخ تمرین</label><DatePicker calendar={persian} locale={persian_fa} calendarPosition="bottom-right" format="YYYY/MM/DD" value={new Date(entryDate + 'T12:00:00')} inputClass="neon-input jalali-input" onChange={date => { if (date) { const selected = date.toDate(); setEntryDate(selected.getFullYear() + '-' + String(selected.getMonth() + 1).padStart(2, '0') + '-' + String(selected.getDate()).padStart(2, '0')); } }}/>
           <label className="form-label">یادداشت (اختیاری)</label><input className="neon-input" value={note} onChange={event => setNote(event.target.value)} placeholder="مثلاً بعد از تمرین باشگاه"/>
           <button className="neon-button full save-button" disabled={saving} onClick={saveWorkout}><Check size={18}/>{saving ? 'در حال ثبت…' : 'ثبت تمرین'}</button>
+          <button className="neon-button secondary full" type="button" onClick={() => setTab('workout')}><Play size={17}/> شروع تمرین تعاملی</button>
         </div>
         <aside className="side-stats">
           <div className="glass mini-stat"><span className="stat-icon cyan"><Activity/></span><small>مجموع امسال</small><strong>{fa(myYear.toLocaleString())}</strong><span>تکرار ثبت‌شده</span></div>
@@ -467,6 +564,48 @@ function App() {
 
 
       {tab === 'log' && <section className="glass recent-panel"><div className="section-heading"><div><span className="eyebrow">فعالیت گروه</span><h2><Activity size={19}/> آخرین تمرین‌ها</h2><p className="recent-caption">۵۰ تمرین اخیر گروه</p></div><span className="status-tag">{fa(Math.min(entries.length, 50))} تمرین</span></div><div className="recent-workouts-list" role="region" aria-label="۵۰ تمرین اخیر گروه" tabIndex={0}>{entries.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 50).map(entry => <div className="leader-item activity-item" key={entry.id}><div className="member-avatar">{members.find(member => member.id === entry.user_id)?.name.slice(0, 1) || '؟'}</div><b>{members.find(member => member.id === entry.user_id)?.name || 'عضو گروه'}</b><small>{types.find(type => type.id === entry.exercise_type)?.name || 'شنا'}</small><span className="activity-date">{formatPersianDate(entry.date)}</span><strong>{fa(entry.reps)} <small>تکرار</small></strong></div>)}{entries.length === 0 && <p className="empty-state">هنوز تمرینی ثبت نشده است.</p>}</div></section>}
+
+      {tab === 'workout' && <section className="glass content-panel workout-session-panel">
+        <div className="section-heading"><div><span className="eyebrow">تمرین مرحله‌به‌مرحله</span><h2><Dumbbell size={19}/> تمرین تعاملی</h2></div><span className="status-tag">{workoutStartedAt ? 'در حال تمرین' : 'آماده شروع'}</span></div>
+        {!workoutStartedAt ? <>
+          <p className="session-intro">تمرینت را تنظیم کن؛ هر ست را پس از کامل کردن علامت بزن و بین ست‌ها استراحت کن.</p>
+          <label className="form-label">نوع شنا</label>
+          <select className="neon-select" value={workoutExercise} onChange={event=>setWorkoutExercise(event.target.value)}>{types.map(type=><option key={type.id} value={type.id}>{type.name} · {type.level}</option>)}</select>
+          <div className="session-config-grid">
+            <label className="form-label">تعداد ست<input className="neon-input" type="number" min="1" max="20" value={workoutSets} onChange={event=>setWorkoutSets(Number(event.target.value))}/></label>
+            <label className="form-label">تکرار هر ست<input className="neon-input" type="text" inputMode="numeric" value={fa(workoutReps)} onChange={event=>setWorkoutReps(latin(event.target.value).replace(/[^0-9]/g,'').slice(0,3))}/></label>
+          </div>
+          <label className="form-label">استراحت بین ست‌ها</label>
+          <select className="neon-select" value={restDuration} onChange={event=>setRestDuration(Number(event.target.value))}><option value={30}>۳۰ ثانیه</option><option value={60}>۱ دقیقه</option><option value={90}>۱ دقیقه و ۳۰ ثانیه</option><option value={120}>۲ دقیقه</option><option value={180}>۳ دقیقه</option></select>
+          <label className="form-label">یادداشت (اختیاری)</label><input className="neon-input" value={workoutNote} onChange={event=>setWorkoutNote(event.target.value)} placeholder="مثلاً تمرین بعد از گرم‌کردن"/>
+          <div className="selected-tip"><b>{types.find(type=>type.id===workoutExercise)?.name||'شنا معمولی'}</b><p>هدف این جلسه: {fa(workoutSets)} ست × {fa(workoutReps||'0')} تکرار</p></div>
+          <button className="neon-button full" onClick={startInteractiveWorkout}><Play size={17}/> شروع تمرین</button>
+        </> : <>
+          <div className="session-progress-heading"><strong>{fa(completedSets)} از {fa(workoutSets)} ست تکمیل شده</strong><span>{fa(Math.round(completedSets/workoutSets*100))}٪</span></div>
+          <div className="session-progress-track"><span style={{width:`${completedSets/workoutSets*100}%`}}/></div>
+          <div className="session-set-grid">{Array.from({length:workoutSets},(_,index)=><div className={index<completedSets?'session-set done':index===completedSets?'session-set current':'session-set'} key={index}><span>{index<completedSets?<Check size={18}/>:fa(index+1)}</span><b>ست {fa(index+1)}</b><small>{fa(workoutReps)} تکرار</small></div>)}</div>
+          {restRemaining>0 && <div className="rest-timer-card"><Timer size={22}/><small>زمان استراحت</small><strong>{fa(String(Math.floor(restRemaining/60)).padStart(2,'0'))}:{fa(String(restRemaining%60).padStart(2,'0'))}</strong><button className="link-button" onClick={()=>setRestRemaining(0)}>پایان استراحت</button></div>}
+          {completedSets<workoutSets?<button className="neon-button full" disabled={restRemaining>0} onClick={completeWorkoutSet}><Check size={18}/>{restRemaining>0?'در حال استراحت…':`تکمیل ست ${fa(completedSets+1)}`}</button>:<div className="selected-tip"><b>آفرین! تمام ست‌ها تکمیل شدند.</b><p>حالا تمرین را ذخیره کن تا به سوابق و آمار شخصی اضافه شود.</p></div>}
+          <button className="neon-button secondary full" disabled={completedSets<1||workoutSaving} onClick={finishInteractiveWorkout}><Check size={17}/>{workoutSaving?'در حال ذخیره…':'پایان و ذخیره تمرین'}</button>
+          <button className="link-button" onClick={resetInteractiveWorkout}><RotateCcw size={14}/> لغو تمرین</button>
+        </>}
+      </section>}
+
+      {tab === 'history' && <section className="glass content-panel">
+        <div className="section-heading"><div><span className="eyebrow">عملکرد شخصی</span><h2><History size={19}/> سوابق و رکوردهای من</h2></div><span className="status-tag">{fa(historyItems.length)} جلسه</span></div>
+        <div className="personal-record-grid">
+          <div className="glass mini-stat"><span className="stat-icon cyan"><Trophy/></span><small>بیشترین تکرار در یک جلسه</small><strong>{fa(bestSession?.reps||0)}</strong><span>{bestSession?formatPersianDate(bestSession.date):'هنوز رکوردی ثبت نشده'}</span></div>
+          <div className="glass mini-stat"><span className="stat-icon pink"><Flame/></span><small>بیشترین تکرار در یک روز</small><strong>{fa(bestDay?.[1]||0)}</strong><span>{bestDay?formatPersianDate(bestDay[0]):'هنوز رکوردی ثبت نشده'}</span></div>
+          <div className="glass mini-stat"><span className="stat-icon cyan"><Activity/></span><small>مجموع تمرین‌های من</small><strong>{fa(myEntries.reduce((sum,item)=>sum+item.reps,0).toLocaleString())}</strong><span>{fa(historyItems.length)} جلسه ثبت‌شده</span></div>
+          <div className="glass mini-stat"><span className="stat-icon pink"><History/></span><small>مجموع تکرار این ماه</small><strong>{fa(currentMonthTotal.toLocaleString())}</strong><span>از ابتدای ماه جاری</span></div>
+        </div>
+        <div className="section-heading history-heading"><div><span className="eyebrow">تاریخچه فعالیت</span><h2>تمرین‌های تکمیل‌شده</h2></div></div>
+        <div className="history-list">{historyItems.slice(0,100).map(item=><article className="history-item" key={item.id}>
+          <div className="history-item-icon"><Dumbbell size={18}/></div>
+          <div className="history-item-main"><b>{types.find(type=>type.id===item.exercise_type)?.name||'شنا'}</b><small>{formatPersianDate(item.date)} · {item.session_id?`${fa(item.sets)} ست`:'ثبت سریع'}</small>{item.note&&<small>{item.note}</small>}</div>
+          <strong>{fa(item.reps.toLocaleString())}<small> تکرار</small></strong>
+        </article>)}{historyItems.length===0&&<p className="empty-state">هنوز تمرینی ثبت نکرده‌ای. اولین تمرینت را شروع کن!</p>}</div>
+      </section>}
 
       {tab === 'learn' && <section className="glass content-panel"><div className="section-heading"><div><span className="eyebrow">آموزش حرکت‌ها</span><h2><BookOpen size={19}/> کتابخانه شنا</h2></div></div>
         <div className="learning-layout"><div className="type-list">{types.map(type => <button key={type.id} className={selectedLearn === type.id ? 'type-option active' : 'type-option'} onClick={() => setSelectedLearn(type.id)}><span>{type.name}</span><small>{type.level}</small></button>)}</div>
@@ -500,7 +639,7 @@ function App() {
 
       {tab === 'members' && isAdmin && <section className="glass content-panel"><div className="section-heading"><div><span className="eyebrow">اعضای گروه</span><h2><Users size={19}/> مدیریت اعضا</h2></div></div>{members.map(member => <div className="member-admin-row" key={member.id}><div className="member-avatar">{member.name.slice(0, 1)}</div>{memberEditingId === member.id ? <div className="member-edit"><input value={memberEditingName} onChange={event => setMemberEditingName(event.target.value)} placeholder="نام عضو"/><input value={memberEditingPhone} onChange={event => setMemberEditingPhone(event.target.value)} placeholder="شماره موبایل"/><button className="neon-button" onClick={() => saveMember(member.id)}>ذخیره</button><button className="logout-button" onClick={() => setMemberEditingId(null)}>لغو</button></div> : <><b>{member.name}</b><small>{member.role === 'admin' ? 'مدیر' : 'عضو'}</small><button className="neon-button secondary" onClick={() => { setMemberEditingId(member.id); setMemberEditingName(member.name); setMemberEditingPhone(member.phone); }}>ویرایش</button>{member.id !== current?.id && <button className="logout-button" onClick={() => deactivateMember(member.id)}>حذف از گروه</button>}</>}</div>)}</section>}
     </main>
-    <nav className="bottom-nav"><button className={tab === 'log' ? 'active' : ''} onClick={() => setTab('log')}><Plus/><span>ثبت تمرین</span></button><button className={tab === 'leaderboard' ? 'active' : ''} onClick={() => setTab('leaderboard')}><Trophy/><span>رتبه‌بندی</span></button><button className={tab === 'learn' ? 'active' : ''} onClick={() => setTab('learn')}><BookOpen/><span>آموزش</span></button><button className={tab === 'profile' || tab === 'members' ? 'active' : ''} onClick={() => setTab('profile')}><Users/><span>حساب من</span></button></nav>
+    <nav className="bottom-nav"><button className={tab === 'log' ? 'active' : ''} onClick={() => setTab('log')}><Plus/><span>ثبت سریع</span></button><button className={tab === 'workout' ? 'active' : ''} onClick={() => setTab('workout')}><Play/><span>تمرین</span></button><button className={tab === 'history' ? 'active' : ''} onClick={() => setTab('history')}><History/><span>سوابق</span></button><button className={tab === 'leaderboard' ? 'active' : ''} onClick={() => setTab('leaderboard')}><Trophy/><span>رتبه‌بندی</span></button><button className={tab === 'learn' ? 'active' : ''} onClick={() => setTab('learn')}><BookOpen/><span>آموزش</span></button><button className={tab === 'profile' || tab === 'members' ? 'active' : ''} onClick={() => setTab('profile')}><Users/><span>حساب من</span></button></nav>
     {notice && <div className="toast" role="status">{notice}<button onClick={() => setNotice('')}><X size={16}/></button></div>}
   </div>;
 }

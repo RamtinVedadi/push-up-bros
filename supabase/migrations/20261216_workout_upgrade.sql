@@ -58,3 +58,5 @@ drop trigger if exists validate_pushup_entry_session_owner on public.pushup_entr
 create trigger validate_pushup_entry_session_owner
   before insert or update of session_id,user_id on public.pushup_entries
   for each row execute function public.validate_pushup_entry_session_owner();
+
+grant select, insert, update, delete on public.workout_sessions to authenticated;

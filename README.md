@@ -19,6 +19,7 @@ Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to connect your Supabase pr
 
 ## Supabase setup
 1. Open Supabase SQL Editor and run `supabase/schema.sql`. This is safe to re-run and adds the exercise type column and push subscription table.
+2. For Release 1.0, run `supabase/migrations/20261216_workout_upgrade.sql` after the base schema. It adds workout sessions and links new set entries while preserving existing records.
 2. In Authentication > URL Configuration, add your GitHub Pages URL to Site URL and Redirect URLs.
 3. Set GitHub Actions secrets `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`.
 4. Sign up the first account and promote it to admin in SQL Editor:
